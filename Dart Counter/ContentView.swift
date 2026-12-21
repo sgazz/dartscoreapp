@@ -10,6 +10,9 @@ struct ContentView: View {
             Group {
                 if let game {
                     GameView(store: game) {
+                        if game.isMatchOver, let winnerIndex = game.winnerIndex {
+                            CupTournamentStore.shared.completeActiveMatch(winnerName: game.players[winnerIndex].name)
+                        }
                         ActiveGameStore.clear()
                         self.game = nil
                     }
@@ -58,6 +61,7 @@ private struct SetupView: View {
     @State private var showProfiles = false
     @State private var showCricket = false
     @State private var showTraining = false
+    @State private var showCup = false
     @ObservedObject private var profiles = PlayerProfileStore.shared
 
     let start: (GameType, [String], Bool, Int, Int, Int) -> Void
@@ -93,6 +97,9 @@ private struct SetupView: View {
                     }
 
                     HStack(spacing: 12) {
+                        Button { showCup = true } label: {
+                            Label("Kup", systemImage: "trophy.fill").frame(maxWidth: .infinity)
+                        }
                         Button { showCricket = true } label: {
                             Label("Cricket", systemImage: "number.circle.fill").frame(maxWidth: .infinity)
                         }
@@ -212,6 +219,7 @@ private struct SetupView: View {
         .sheet(isPresented: $showProfiles) { PlayerProfilesView() }
         .sheet(isPresented: $showCricket) { CricketSetupView() }
         .sheet(isPresented: $showTraining) { TrainingHubView() }
+        .sheet(isPresented: $showCup) { CupRootView() }
     }
 
     private func clean(_ name: String, fallback: String) -> String {
@@ -368,7 +376,7 @@ private struct MatchHistoryRow: View {
     }
 }
 
-private struct GameView: View {
+struct GameView: View {
     private enum InputMode: String, CaseIterable, Identifiable {
         case darts = "Strelice"
         case visit = "Zbir runde"
@@ -710,7 +718,7 @@ private struct SectionTitle: View {
     var body: some View { Text(text).font(.caption.bold()).foregroundStyle(.secondary) }
 }
 
-private struct AppBackground: View {
+struct AppBackground: View {
     var body: some View {
         LinearGradient(
             colors: [Color(red: 0.035, green: 0.045, blue: 0.055), Color(red: 0.08, green: 0.035, blue: 0.04)],
