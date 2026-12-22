@@ -1,6 +1,25 @@
 import SwiftUI
 import Combine
 
+struct ModeDescription: View {
+    let text: LocalizedStringKey
+    let icon: String
+
+    init(_ text: LocalizedStringKey, icon: String) {
+        self.text = text
+        self.icon = icon
+    }
+
+    var body: some View {
+        Label {
+            Text(text).font(.subheadline).foregroundStyle(.secondary)
+        } icon: {
+            Image(systemName: icon).foregroundStyle(DartPalette.red)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 @MainActor
 final class CricketStore: ObservableObject {
     static let targets = [20, 19, 18, 17, 16, 15, 25]
@@ -62,6 +81,9 @@ struct CricketSetupView: View {
                 if let store { CricketGameView(store: store) { self.store = nil } }
                 else {
                     Form {
+                        Section {
+                            ModeDescription("Zatvori brojeve od 15 do 20 i Bull pre protivnika, uz više osvojenih poena.", icon: "number.circle.fill")
+                        }
                         Section("BROJ IGRAČA") {
                             Picker("Igrači", selection: $playerCount) {
                                 ForEach(1...4, id: \.self) { Text("\($0)").tag($0) }
@@ -153,6 +175,8 @@ struct TrainingHubView: View {
                     Text("Bob’s 27").tag(1)
                     Text("Checkout").tag(2)
                 }.pickerStyle(.segmented).padding()
+                ModeDescription("Vežbaj preciznost, double polja i checkout kombinacije kroz ciljane izazove.", icon: "figure.archery")
+                    .padding(.horizontal)
                 switch mode {
                 case 0: AroundClockView()
                 case 1: Bobs27View()
@@ -285,12 +309,16 @@ struct PartyGamesView: View {
 
 private struct PartySetup: View {
     let title: String
+    let description: LocalizedStringKey
     let start: ([String]) -> Void
     @State private var count = 2
     @State private var names = ["Igrač 1", "Igrač 2", "Igrač 3", "Igrač 4"]
 
     var body: some View {
         Form {
+            Section {
+                ModeDescription(description, icon: "info.circle.fill")
+            }
             Section("BROJ IGRAČA") {
                 Picker("Igrači", selection: $count) {
                     ForEach(2...4, id: \.self) { Text("\($0)").tag($0) }
@@ -345,7 +373,7 @@ private struct HighscoreModeView: View {
     @State private var store: HighscoreStore?
     var body: some View {
         if let store { HighscoreGame(store: store) { self.store = nil } }
-        else { PartySetup(title: "Highscore") { store = HighscoreStore(names: $0) } }
+        else { PartySetup(title: "Highscore", description: "Sakupi najveći ukupan rezultat tokom deset rundi.") { store = HighscoreStore(names: $0) } }
     }
 }
 
@@ -398,7 +426,7 @@ private struct ShanghaiModeView: View {
     @State private var store: ShanghaiStore?
     var body: some View {
         if let store { ShanghaiGame(store: store) { self.store = nil } }
-        else { PartySetup(title: "Shanghai") { store = ShanghaiStore(names: $0) } }
+        else { PartySetup(title: "Shanghai", description: "Pogađaj redom brojeve 1–20; Single, Double i Triple u istoj rundi donose trenutnu pobedu.") { store = ShanghaiStore(names: $0) } }
     }
 }
 
@@ -460,7 +488,7 @@ private struct KillerModeView: View {
     @State private var store: KillerStore?
     var body: some View {
         if let store { KillerGame(store: store) { self.store = nil } }
-        else { PartySetup(title: "Killer") { store = KillerStore(names: $0) } }
+        else { PartySetup(title: "Killer", description: "Postani Killer pogađanjem svog broja, a zatim oduzimaj živote protivnicima.") { store = KillerStore(names: $0) } }
     }
 }
 

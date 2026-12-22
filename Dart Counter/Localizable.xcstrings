@@ -677,7 +677,28 @@
         }
       }
     },
-    "100+" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "100+" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "100+" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "100+" } } } },
+    "100+" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "100+"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "100+"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "100+"
+          }
+        }
+      }
+    },
     "100+ %lld · 140+ %lld · 180 %lld · CO max %lld" : {
       "localizations" : {
         "de" : {
@@ -706,8 +727,50 @@
         }
       }
     },
-    "140+" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "140+" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "140+" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "140+" } } } },
-    "180" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "180" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "180" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "180" } } } },
+    "140+" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "140+"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "140+"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "140+"
+          }
+        }
+      }
+    },
+    "180" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "180"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "180"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "180"
+          }
+        }
+      }
+    },
     "180: %lld   MAX CO: %lld" : {
       "localizations" : {
         "de" : {
@@ -1484,6 +1547,50 @@
         }
       }
     },
+    "DartScore Ultima" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DartScore Ultima"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DartScore Ultima"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DartScore Ultima"
+          }
+        }
+      }
+    },
+    "DARTSCORE ULTIMA" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DARTSCORE ULTIMA"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DARTSCORE ULTIMA"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DARTSCORE ULTIMA"
+          }
+        }
+      }
+    },
     "Datum" : {
       "localizations" : {
         "de" : {
@@ -1660,9 +1767,72 @@
         }
       }
     },
-    "FIRST 9" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "ERSTE 9" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "FIRST 9" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "前9镖" } } } },
-    "FORMA — PROSEK PO MEČU" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "FORM — SCHNITT PRO SPIEL" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "FORM — AVERAGE PER MATCH" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "状态——每场平均" } } } },
-    "FORMAT" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "FORMAT" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "FORMAT" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "赛制" } } } },
+    "FIRST 9" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ERSTE 9"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FIRST 9"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "前9镖"
+          }
+        }
+      }
+    },
+    "FORMA — PROSEK PO MEČU" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FORM — SCHNITT PRO SPIEL"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FORM — AVERAGE PER MATCH"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "状态——每场平均"
+          }
+        }
+      }
+    },
+    "FORMAT" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FORMAT"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FORMAT"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "赛制"
+          }
+        }
+      }
+    },
     "FORMAT KUPA" : {
       "localizations" : {
         "de" : {
@@ -1861,7 +2031,28 @@
         }
       }
     },
-    "IGRA" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "SPIEL" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "GAME" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "游戏" } } } },
+    "IGRA" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SPIEL"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GAME"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "游戏"
+          }
+        }
+      }
+    },
     "Igrač %lld" : {
       "localizations" : {
         "de" : {
@@ -2044,7 +2235,28 @@
         }
       }
     },
-    "ISHOD" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "ERGEBNIS" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "OUTCOME" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "结果" } } } },
+    "ISHOD" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ERGEBNIS"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "OUTCOME"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "结果"
+          }
+        }
+      }
+    },
     "Istorija" : {
       "localizations" : {
         "de" : {
@@ -2089,7 +2301,28 @@
         }
       }
     },
-    "ISTORIJA PROFILA" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "PROFILVERLAUF" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "PROFILE HISTORY" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "档案历史" } } } },
+    "ISTORIJA PROFILA" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PROFILVERLAUF"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PROFILE HISTORY"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "档案历史"
+          }
+        }
+      }
+    },
     "Izaberi broj strelica." : {
       "localizations" : {
         "de" : {
@@ -2530,7 +2763,51 @@
         }
       }
     },
-    "LEGOVI PO SETU — PRVI DO" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "LEGS PRO SATZ — ZUERST" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "LEGS PER SET — FIRST TO" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "每局腿数——先到" } } } },
+    "LEGOVI" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LEGS"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LEGS"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "腿"
+          }
+        }
+      }
+    },
+    "LEGOVI PO SETU — PRVI DO" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LEGS PRO SATZ — ZUERST"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LEGS PER SET — FIRST TO"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "每局腿数——先到"
+          }
+        }
+      }
+    },
     "Legovi za pobedu" : {
       "localizations" : {
         "de" : {
@@ -2597,7 +2874,28 @@
         }
       }
     },
-    "MAX CO" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "MAX CO" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "MAX CO" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "最高结镖" } } } },
+    "MAX CO" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MAX CO"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MAX CO"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最高结镖"
+          }
+        }
+      }
+    },
     "Meč je osvojio %@!" : {
       "localizations" : {
         "de" : {
@@ -2862,7 +3160,50 @@
         }
       }
     },
-    "NAJBOLJE" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "BESTE" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "BEST" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "最佳" } } } },
+    "NAJBOLJE" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BESTE"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "BEST"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最佳"
+          }
+        }
+      }
+    },
+    "Napravi eliminacioni turnir za 2–32 igrača i prati napredovanje kroz kostur kupa." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erstelle ein K.-o.-Turnier für 2–32 Spieler und verfolge den Fortschritt im Turnierbaum."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Create a knockout tournament for 2–32 players and follow progress through the bracket."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "创建一场 2–32 人淘汰赛，并通过对阵表跟踪晋级过程。"
+          }
+        }
+      }
+    },
     "Napravi kostur" : {
       "localizations" : {
         "de" : {
@@ -2929,7 +3270,72 @@
         }
       }
     },
-    "Nema izlaza" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Kein Finish" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "No checkout" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "无法结镖" } } } },
+    "Nastavi partiju" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partie fortsetzen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue match"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续比赛"
+          }
+        }
+      }
+    },
+    "Nazad" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zurück"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Back"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回"
+          }
+        }
+      }
+    },
+    "Nema izlaza" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Finish"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No checkout"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法结镖"
+          }
+        }
+      }
+    },
     "Nema odigranih mečeva" : {
       "localizations" : {
         "de" : {
@@ -2996,7 +3402,28 @@
         }
       }
     },
-    "Nepoznata greška" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Unbekannter Fehler" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "Unknown error" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "未知错误" } } } },
+    "Nepoznata greška" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unbekannter Fehler"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown error"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未知错误"
+          }
+        }
+      }
+    },
     "Nije uspelo" : {
       "localizations" : {
         "de" : {
@@ -3261,6 +3688,28 @@
         }
       }
     },
+    "Odigrane partije" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gespielte Partien"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Matches played"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已进行比赛"
+          }
+        }
+      }
+    },
     "Odigrane partije ovog profila pojaviće se ovde." : {
       "localizations" : {
         "de" : {
@@ -3481,7 +3930,28 @@
         }
       }
     },
-    "POBEDE I PORAZI" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "SIEGE UND NIEDERLAGEN" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "WINS AND LOSSES" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "胜负" } } } },
+    "POBEDE I PORAZI" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SIEGE UND NIEDERLAGEN"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WINS AND LOSSES"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "胜负"
+          }
+        }
+      }
+    },
     "Pobednik: %@" : {
       "localizations" : {
         "de" : {
@@ -3658,6 +4128,28 @@
         }
       }
     },
+    "Pogađaj redom brojeve 1–20; Single, Double i Triple u istoj rundi donose trenutnu pobedu." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Triff nacheinander 1–20; Single, Double und Triple in einer Aufnahme bringen den sofortigen Sieg."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hit 1–20 in order; a Single, Double and Triple in one visit wins instantly."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "依次命中 1–20；同一轮命中单倍、双倍和三倍即可立即获胜。"
+          }
+        }
+      }
+    },
     "Pogodak" : {
       "localizations" : {
         "de" : {
@@ -3791,6 +4283,7 @@
       }
     },
     "Poslednja strelica mora biti double" : {
+      "extractionState" : "stale",
       "localizations" : {
         "de" : {
           "stringUnit" : {
@@ -3808,6 +4301,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最后一镖必须为双倍区"
+          }
+        }
+      }
+    },
+    "Postani Killer pogađanjem svog broja, a zatim oduzimaj živote protivnicima." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Werde zum Killer, indem du deine Zahl triffst, und nimm danach deinen Gegnern Leben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Become a Killer by hitting your number, then take lives from your opponents."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "命中自己的号码成为杀手，然后削减对手的生命。"
           }
         }
       }
@@ -3900,7 +4415,28 @@
         }
       }
     },
-    "PRAVILO" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "REGEL" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "RULE" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "规则" } } } },
+    "PRAVILO" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "REGEL"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "RULE"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "规则"
+          }
+        }
+      }
+    },
     "PREGLED" : {
       "localizations" : {
         "de" : {
@@ -3967,7 +4503,28 @@
         }
       }
     },
-    "Prekinuta" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Abgebrochen" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "Abandoned" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已中止" } } } },
+    "Prekinuta" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abgebrochen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Abandoned"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已中止"
+          }
+        }
+      }
+    },
     "Prekinuta partija" : {
       "localizations" : {
         "de" : {
@@ -4298,7 +4855,28 @@
         }
       }
     },
-    "PROSEK" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "SCHNITT" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "AVERAGE" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "平均" } } } },
+    "PROSEK" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SCHNITT"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "AVERAGE"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "平均"
+          }
+        }
+      }
+    },
     "Prosek %.1f · F9 %.1f · CO %.0f%%" : {
       "localizations" : {
         "de" : {
@@ -4459,6 +5037,28 @@
         }
       }
     },
+    "Rezultat. Trening. Takmičenje." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ergebnis. Training. Wettkampf."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scoring. Training. Competition."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "计分。训练。竞技。"
+          }
+        }
+      }
+    },
     "Runda %lld" : {
       "localizations" : {
         "de" : {
@@ -4531,6 +5131,19 @@
         }
       }
     },
+    "S %lld · L %lld · AVG %.1f" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "S %1$lld · L %2$lld · Ø %3$.1f" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "S %1$lld · L %2$lld · AVG %3$.1f" } },
+        "sr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "S %1$lld · L %2$lld · AVG %3$.1f"
+          }
+        },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "局 %1$lld · 腿 %2$lld · 平均 %3$.1f" } }
+      }
+    },
     "Sačekaj sledeću rundu." : {
       "localizations" : {
         "de" : {
@@ -4597,6 +5210,28 @@
         }
       }
     },
+    "Sakupi najveći ukupan rezultat tokom deset rundi." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Erziele in zehn Runden die höchste Gesamtpunktzahl."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Score the highest total over ten rounds."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在十轮中取得最高总分。"
+          }
+        }
+      }
+    },
     "Šampion: %@" : {
       "localizations" : {
         "de" : {
@@ -4619,7 +5254,41 @@
         }
       }
     },
-    "SCORING" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "PUNKTE" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "SCORING" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "得分" } } } },
+    "SCORING" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "PUNKTE"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SCORING"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "得分"
+          }
+        }
+      }
+    },
+    "SET %lld · LEG %lld" : {
+      "localizations" : {
+        "de" : { "stringUnit" : { "state" : "translated", "value" : "SATZ %1$lld · LEG %2$lld" } },
+        "en" : { "stringUnit" : { "state" : "translated", "value" : "SET %1$lld · LEG %2$lld" } },
+        "sr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "SET %1$lld · LEG %2$lld"
+          }
+        },
+        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "第 %1$lld 局 · 第 %2$lld 腿" } }
+      }
+    },
     "SET %lld · LEG %lld · AVG %.1f · F9 %.1f · CO %.0f%%" : {
       "localizations" : {
         "de" : {
@@ -4692,7 +5361,51 @@
         }
       }
     },
-    "SETOVI — PRVI DO" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "SÄTZE — ZUERST" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "SETS — FIRST TO" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "局数——先到" } } } },
+    "SETOVI" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SÄTZE"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SETS"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "局"
+          }
+        }
+      }
+    },
+    "SETOVI — PRVI DO" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SÄTZE — ZUERST"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SETS — FIRST TO"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "局数——先到"
+          }
+        }
+      }
+    },
     "Setovi za pobedu" : {
       "localizations" : {
         "de" : {
@@ -5491,6 +6204,28 @@
         }
       }
     },
+    "Vežbaj preciznost, double polja i checkout kombinacije kroz ciljane izazove." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trainiere Präzision, Doubles und Checkout-Kombinationen mit gezielten Übungen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Practise accuracy, doubles and checkout combinations with focused challenges."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过专项挑战练习精准度、双倍区和结镖组合。"
+          }
+        }
+      }
+    },
     "VIRTUELNA META" : {
       "localizations" : {
         "de" : {
@@ -5557,7 +6292,28 @@
         }
       }
     },
-    "WIN RATE" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "SIEGQUOTE" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "WIN RATE" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "胜率" } } } },
+    "WIN RATE" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "SIEGQUOTE"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "WIN RATE"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "胜率"
+          }
+        }
+      }
+    },
     "Za VoiceOver unos koristi režim Strelice" : {
       "localizations" : {
         "de" : {
@@ -5690,7 +6446,50 @@
         }
       }
     },
-    "Završena" : { "localizations" : { "de" : { "stringUnit" : { "state" : "translated", "value" : "Beendet" } }, "en" : { "stringUnit" : { "state" : "translated", "value" : "Completed" } }, "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "已完成" } } } },
+    "Zatvori brojeve od 15 do 20 i Bull pre protivnika, uz više osvojenih poena." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schließe 15–20 und Bull vor deinen Gegnern und habe dabei mehr Punkte."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close 15–20 and Bull before your opponents while holding the higher score."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在对手之前关闭 15–20 和牛眼，同时保持更高分数。"
+          }
+        }
+      }
+    },
+    "Završena" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Completed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已完成"
+          }
+        }
+      }
+    },
     "Završeni mečevi i statistika pojaviće se ovde." : {
       "localizations" : {
         "de" : {

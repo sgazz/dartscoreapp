@@ -1,7 +1,9 @@
 import SwiftUI
 
 struct ContentView: View {
-    @State private var game: GameStore? = ActiveGameStore.load().flatMap(GameStore.init(saved:))
+    @State private var game: GameStore?
+    @State private var resumableGame: GameStore? = ActiveGameStore.load().flatMap(GameStore.init(saved:))
+    @State private var showSetup = false
     @State private var showUsabilitySettings = false
     @ObservedObject private var usability = UsabilitySettingsStore.shared
 
@@ -16,8 +18,8 @@ struct ContentView: View {
                         ActiveGameStore.clear()
                         self.game = nil
                     }
-                } else {
-                    SetupView { type, names, doubleOut, legsToWin, setsToWin, startingPlayerIndex, botDifficulty in
+                } else if showSetup {
+                    SetupView(cancel: { showSetup = false }) { type, names, doubleOut, legsToWin, setsToWin, startingPlayerIndex, botDifficulty in
                         game = GameStore(
                             gameType: type,
                             playerNames: names,
@@ -27,33 +29,167 @@ struct ContentView: View {
                             startingPlayerIndex: startingPlayerIndex,
                             botDifficulty: botDifficulty
                         )
+                        resumableGame = nil
+                        showSetup = false
                     }
+                } else {
+                    WelcomeView(
+                        resumableGame: resumableGame,
+                        newGame: { showSetup = true },
+                        resumeGame: {
+                            game = resumableGame
+                            resumableGame = nil
+                        },
+                        settings: { showUsabilitySettings = true }
+                    )
                 }
             }
         }
         .preferredColorScheme(usability.preferences.theme.colorScheme)
         .tint(DartPalette.red)
-        .toolbar {
-            ToolbarItem(placement: .secondaryAction) {
-                Button("Podešavanja", systemImage: "gearshape") { showUsabilitySettings = true }
-            }
-        }
         .sheet(isPresented: $showUsabilitySettings) { UsabilitySettingsView().appSheetSizing() }
         .onReceive(NotificationCenter.default.publisher(for: .dartICloudDataDidChange)) { notification in
             let key = notification.userInfo?["key"] as? String
             if key == "dart-counter.active-game.v1", let saved = ActiveGameStore.load() {
-                game = GameStore(saved: saved)
+                if game != nil { game = GameStore(saved: saved) }
+                else { resumableGame = GameStore(saved: saved) }
             } else if key == WatchBridge.key {
-                WatchBridge.applyPendingVisit(to: game)
+                WatchBridge.applyPendingVisit(to: game ?? resumableGame)
             }
         }
-        .onAppear { WatchBridge.applyPendingVisit(to: game) }
+        .onAppear { WatchBridge.applyPendingVisit(to: game ?? resumableGame) }
         #if os(iOS)
         .onReceive(NotificationCenter.default.publisher(for: .dartWatchVisitReceived)) { notification in
             guard let data = notification.object as? Data else { return }
-            WatchBridge.applyReceivedData(data, to: game)
+            WatchBridge.applyReceivedData(data, to: game ?? resumableGame)
         }
         #endif
+    }
+}
+
+private struct WelcomeView: View {
+    let resumableGame: GameStore?
+    let newGame: () -> Void
+    let resumeGame: () -> Void
+    let settings: () -> Void
+
+    @ObservedObject private var history = MatchHistoryStore.shared
+    @State private var showHistory = false
+    @State private var showProfiles = false
+
+    var body: some View {
+        ZStack {
+            AppBackground()
+            ScrollView {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 42) {
+                        brandPanel.frame(maxWidth: 430)
+                        actionPanel.frame(maxWidth: 520)
+                    }
+                    .frame(minWidth: 760)
+                    VStack(spacing: 28) {
+                        brandPanel
+                        actionPanel
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 34)
+                .frame(maxWidth: 1040)
+                .frame(maxWidth: .infinity)
+            }
+        }
+        #if os(iOS) || os(visionOS)
+        .toolbar(.hidden, for: .navigationBar)
+        #endif
+        .sheet(isPresented: $showHistory) { HistoryView().historySheetSizing() }
+        .sheet(isPresented: $showProfiles) { PlayerProfilesView().appSheetSizing() }
+    }
+
+    private var brandPanel: some View {
+        VStack(spacing: 18) {
+            Image("BrandIcon")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 190, height: 190)
+                .clipShape(RoundedRectangle(cornerRadius: 42, style: .continuous))
+                .shadow(color: DartPalette.red.opacity(0.35), radius: 28, y: 12)
+                .accessibilityLabel("DartScore Ultima")
+
+            VStack(spacing: 7) {
+                Text("DARTSCORE ULTIMA")
+                    .font(.system(.largeTitle, design: .rounded, weight: .black))
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.72)
+                Text("Rezultat. Trening. Takmičenje.")
+                    .font(.title3.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+
+            HStack(spacing: 10) {
+                statusChip("iCloud", icon: "icloud.fill")
+                statusChip("Apple Watch", icon: "applewatch")
+            }
+        }
+        .padding(28)
+    }
+
+    private var actionPanel: some View {
+        VStack(spacing: 16) {
+            if let resumableGame {
+                Button(action: resumeGame) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Label("Nastavi partiju", systemImage: "play.fill").font(.title3.bold())
+                        Text("\(resumableGame.gameType.rawValue) · \(resumableGame.players.map(\.name).joined(separator: " – "))")
+                            .font(.caption).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 8)
+                }
+                .buttonStyle(.borderedProminent).tint(DartPalette.green).controlSize(.large)
+            }
+
+            Button(action: newGame) {
+                Label("Nova partija", systemImage: "scope")
+                    .font(.title3.bold())
+                    .frame(maxWidth: .infinity).padding(.vertical, 8)
+            }
+            .buttonStyle(.borderedProminent).tint(DartPalette.red).controlSize(.large)
+
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                welcomeAction("Profili", icon: "person.crop.circle", action: { showProfiles = true })
+                welcomeAction("Istorija", icon: "clock.arrow.circlepath", action: { showHistory = true })
+                welcomeAction("Statistika", icon: "chart.xyaxis.line", action: { showProfiles = true })
+                welcomeAction("Podešavanja", icon: "gearshape", action: settings)
+            }
+
+            HStack {
+                Label("Odigrane partije", systemImage: "checkmark.seal.fill")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("\(history.matches.count)").font(.title2.bold()).monospacedDigit()
+            }
+            .padding(16)
+            .background(.black.opacity(0.14), in: RoundedRectangle(cornerRadius: 16))
+        }
+        .padding(24)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(.white.opacity(0.08)))
+    }
+
+    private func welcomeAction(_ title: LocalizedStringKey, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 46)
+        }
+        .buttonStyle(.bordered)
+    }
+
+    private func statusChip(_ title: String, icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .font(.caption.bold()).foregroundStyle(.secondary)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(.thinMaterial, in: Capsule())
     }
 }
 
@@ -67,8 +203,6 @@ private struct SetupView: View {
     @State private var setsToWin = 1
     @State private var playAgainstBot = false
     @State private var botDifficulty: BotDifficulty = .beginner
-    @State private var showHistory = false
-    @State private var showProfiles = false
     @State private var showCricket = false
     @State private var showTraining = false
     @State private var showPartyGames = false
@@ -76,9 +210,11 @@ private struct SetupView: View {
     @State private var showCup = false
     @ObservedObject private var profiles = PlayerProfileStore.shared
 
+    let cancel: () -> Void
     let start: (GameType, [String], Bool, Int, Int, Int, BotDifficulty?) -> Void
 
-    init(start: @escaping (GameType, [String], Bool, Int, Int, Int, BotDifficulty?) -> Void) {
+    init(cancel: @escaping () -> Void, start: @escaping (GameType, [String], Bool, Int, Int, Int, BotDifficulty?) -> Void) {
+        self.cancel = cancel
         self.start = start
         guard let saved = SetupPreferencesStore.load() else { return }
         let safeCount = min(4, max(1, saved.playerCount))
@@ -96,43 +232,30 @@ private struct SetupView: View {
     var body: some View {
         ZStack {
             AppBackground()
-            ScrollView {
-                VStack(spacing: 28) {
-                    VStack(spacing: 8) {
-                        Image(systemName: "scope")
-                            .font(.system(size: 46, weight: .bold))
-                            .foregroundStyle(DartPalette.red)
-                        Text("DART COUNTER")
-                            .font(.system(.largeTitle, design: .rounded, weight: .black))
-                        Text("Nova partija")
-                            .foregroundStyle(.secondary)
-                    }
+            ViewThatFits(in: .vertical) {
+                setupContent
+                ScrollView { setupContent }
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Nazad", systemImage: "chevron.backward", action: cancel)
+            }
+            ToolbarItem(placement: .principal) {
+                Label("Nova partija", systemImage: "scope").font(.headline)
+            }
+        }
+        .sheet(isPresented: $showCricket) { CricketSetupView().appSheetSizing() }
+        .sheet(isPresented: $showTraining) { TrainingHubView().appSheetSizing() }
+        .sheet(isPresented: $showPartyGames) { PartyGamesView(initialMode: partyGameMode).appSheetSizing() }
+        .sheet(isPresented: $showCup) { CupRootView().appSheetSizing() }
+    }
 
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
-                        Button { showCup = true } label: {
-                            homeModeLabel("Kup", systemImage: "trophy.fill")
-                        }
-                        Button { showCricket = true } label: {
-                            homeModeLabel("Cricket", systemImage: "number.circle.fill")
-                        }
-                        Button { showTraining = true } label: {
-                            homeModeLabel("Trening", systemImage: "figure.archery")
-                        }
-                        Button { partyGameMode = 0; showPartyGames = true } label: {
-                            homeModeLabel("Highscore", systemImage: "chart.bar.fill")
-                        }
-                        Button { partyGameMode = 1; showPartyGames = true } label: {
-                            homeModeLabel("Shanghai", systemImage: "star.circle.fill")
-                        }
-                        Button { partyGameMode = 2; showPartyGames = true } label: {
-                            homeModeLabel("Killer", systemImage: "bolt.circle.fill")
-                        }
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .frame(maxWidth: 520)
+    private var setupContent: some View {
+        VStack(spacing: 12) {
+            modeBar
 
-                    VStack(spacing: 22) {
+            VStack(spacing: 13) {
                         VStack(alignment: .leading, spacing: 10) {
                             SectionTitle("IGRA")
                             Picker("Igra", selection: $gameType) {
@@ -141,22 +264,32 @@ private struct SetupView: View {
                             .pickerStyle(.segmented)
                         }
 
-                        VStack(alignment: .leading, spacing: 10) {
-                            SectionTitle("IGRAČI")
-                            Toggle("Virtuelni protivnik", isOn: $playAgainstBot)
+                VStack(alignment: .leading, spacing: 9) {
+                    HStack {
+                        SectionTitle("IGRAČI")
+                        Spacer()
+                        Toggle(isOn: $playAgainstBot) {
+                            Label("Virtuelni protivnik", systemImage: "cpu")
+                                .labelStyle(.iconOnly)
+                        }
+                        .toggleStyle(.button)
+                        .buttonStyle(.bordered)
+                        .accessibilityLabel("Virtuelni protivnik")
                                 .tint(DartPalette.red)
                                 .onChange(of: playAgainstBot) { _, enabled in
                                     if enabled { playerCount = 2; startingPlayerIndex = min(startingPlayerIndex, 1) }
                                 }
 
-                            if playAgainstBot {
+                    }
+
+                    if playAgainstBot {
                                 Picker("Nivo bota", selection: $botDifficulty) {
                                     ForEach(BotDifficulty.allCases) { Text($0.title).tag($0) }
                                 }
                                 .pickerStyle(.segmented)
                             }
 
-                            Picker("Broj igrača", selection: $playerCount) {
+                    Picker("Broj igrača", selection: $playerCount) {
                                 ForEach(1...4, id: \.self) { count in
                                     Text("\(count)").tag(count)
                                 }
@@ -164,109 +297,119 @@ private struct SetupView: View {
                             .pickerStyle(.segmented)
                             .disabled(playAgainstBot)
 
-                            ForEach(0..<playerCount, id: \.self) { index in
+                    LazyVGrid(columns: playerCount > 1 ? [GridItem(.flexible()), GridItem(.flexible())] : [GridItem(.flexible())], spacing: 8) {
+                        ForEach(0..<playerCount, id: \.self) { index in
                                 if playAgainstBot && index == 1 {
                                     Label(botDifficulty.botName, systemImage: "cpu")
                                         .frame(maxWidth: .infinity, alignment: .leading)
-                                        .padding(12)
+                                        .padding(10)
                                         .background(.black.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
                                 } else {
                                     PlayerNameField(number: index + 1, text: $playerNames[index], profiles: profiles.profiles)
                                 }
-                            }
+                        }
+                    }
 
-                            Picker("Prvi baca", selection: $startingPlayerIndex) {
+                    Picker("Prvi baca", selection: $startingPlayerIndex) {
                                 ForEach(0..<playerCount, id: \.self) { index in
                                     Text(playAgainstBot && index == 1
                                          ? botDifficulty.botName
                                          : (playerNames[index].isEmpty ? "Igrač \(index + 1)" : playerNames[index])).tag(index)
                                 }
-                            }
-                            .onChange(of: playerCount) { _, count in
+                    }
+                    .pickerStyle(.menu)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onChange(of: playerCount) { _, count in
                                 if startingPlayerIndex >= count { startingPlayerIndex = 0 }
-                            }
-                        }
+                    }
+                }
 
-                        Toggle(isOn: $doubleOut) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Double out").fontWeight(.semibold)
-                                Text("Poslednja strelica mora biti double")
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
+                Toggle(isOn: $doubleOut) {
+                    Label("Double out", systemImage: "scope").fontWeight(.semibold)
+                }
                         .tint(DartPalette.red)
 
-                        VStack(alignment: .leading, spacing: 10) {
-                            SectionTitle("LEGOVI PO SETU — PRVI DO")
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 7) {
+                            SectionTitle("LEGOVI")
                             Picker("Legovi za pobedu", selection: $legsToWin) {
                                 Text("1 leg").tag(1)
                                 Text("2 lega").tag(2)
                                 Text("3 lega").tag(3)
                             }
                             .pickerStyle(.segmented)
-                        }
+                    }
 
-                        VStack(alignment: .leading, spacing: 10) {
-                            SectionTitle("SETOVI — PRVI DO")
+                    VStack(alignment: .leading, spacing: 7) {
+                            SectionTitle("SETOVI")
                             Picker("Setovi za pobedu", selection: $setsToWin) {
                                 Text("1 set").tag(1)
                                 Text("2 seta").tag(2)
                                 Text("3 seta").tag(3)
                             }
                             .pickerStyle(.segmented)
-                        }
+                    }
+                }
 
-                        Button {
-                            let names = (0..<playerCount).map { index in
-                                playAgainstBot && index == 1
-                                    ? botDifficulty.botName
-                                    : clean(playerNames[index], fallback: "Igrač \(index + 1)")
-                            }
-                            SetupPreferencesStore.save(SetupPreferences(
-                                gameType: gameType,
-                                playerCount: playerCount,
-                                playerNames: playerNames,
-                                startingPlayerIndex: startingPlayerIndex,
-                                doubleOut: doubleOut,
-                                legsToWin: legsToWin
-                                , setsToWin: setsToWin
-                            ))
-                            start(gameType, names, doubleOut, legsToWin, setsToWin, startingPlayerIndex, playAgainstBot ? botDifficulty : nil)
-                        } label: {
+                Button(action: startConfiguredGame) {
                             Label("Započni partiju", systemImage: "play.fill")
                                 .font(.headline)
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 14)
+                        .padding(.vertical, 8)
                         }
                         .buttonStyle(.borderedProminent)
                         .tint(DartPalette.red)
                         .controlSize(.large)
-                    }
-                    .padding(24)
-                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 24))
-                    .frame(maxWidth: 520)
-                }
-                .padding(28)
-                .frame(maxWidth: .infinity)
             }
+            .padding(16)
+            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 22))
+            .frame(maxWidth: 560)
         }
-        .toolbar {
-            ToolbarItem(placement: .secondaryAction) {
-                Button("Profili", systemImage: "person.2") { showProfiles = true }
+        .padding(14)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var modeBar: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+            modeButton("Kup", icon: "trophy.fill") { showCup = true }
+            modeButton("Cricket", icon: "number.circle.fill") { showCricket = true }
+            modeButton("Trening", icon: "figure.archery") { showTraining = true }
+            modeButton("Highscore", icon: "chart.bar.fill") { partyGameMode = 0; showPartyGames = true }
+            modeButton("Shanghai", icon: "star.circle.fill") { partyGameMode = 1; showPartyGames = true }
+            modeButton("Killer", icon: "bolt.circle.fill") { partyGameMode = 2; showPartyGames = true }
+        }
+        .frame(maxWidth: 560)
+    }
+
+    private func modeButton(_ title: LocalizedStringKey, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 5) {
+                Image(systemName: icon).font(.title3)
+                Text(title).font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.65)
             }
-            ToolbarItem(placement: .primaryAction) {
-                Button("Istorija", systemImage: "clock.arrow.circlepath") { showHistory = true }
-            }
+            .frame(maxWidth: .infinity, minHeight: 46)
         }
-        .sheet(isPresented: $showHistory) {
-            HistoryView()
-                .historySheetSizing()
+        .buttonStyle(.bordered)
+        .accessibilityLabel(Text(title))
+        .help(title)
+    }
+
+    private func startConfiguredGame() {
+        let names = (0..<playerCount).map { index in
+            playAgainstBot && index == 1
+                ? botDifficulty.botName
+                : clean(playerNames[index], fallback: "Igrač \(index + 1)")
         }
-        .sheet(isPresented: $showProfiles) { PlayerProfilesView().appSheetSizing() }
-        .sheet(isPresented: $showCricket) { CricketSetupView().appSheetSizing() }
-        .sheet(isPresented: $showTraining) { TrainingHubView().appSheetSizing() }
-        .sheet(isPresented: $showPartyGames) { PartyGamesView(initialMode: partyGameMode).appSheetSizing() }
-        .sheet(isPresented: $showCup) { CupRootView().appSheetSizing() }
+        SetupPreferencesStore.save(SetupPreferences(
+            gameType: gameType,
+            playerCount: playerCount,
+            playerNames: playerNames,
+            startingPlayerIndex: startingPlayerIndex,
+            doubleOut: doubleOut,
+            legsToWin: legsToWin,
+            setsToWin: setsToWin
+        ))
+        start(gameType, names, doubleOut, legsToWin, setsToWin, startingPlayerIndex, playAgainstBot ? botDifficulty : nil)
     }
 
     private func clean(_ name: String, fallback: String) -> String {
@@ -274,13 +417,6 @@ private struct SetupView: View {
         return value.isEmpty ? fallback : value
     }
 
-    private func homeModeLabel(_ title: LocalizedStringKey, systemImage: String) -> some View {
-        Label(title, systemImage: systemImage)
-            .font(.subheadline.bold())
-            .lineLimit(1)
-            .minimumScaleFactor(0.72)
-            .frame(maxWidth: .infinity, minHeight: 26)
-    }
 }
 
 private struct HistoryView: View {
@@ -480,14 +616,12 @@ struct GameView: View {
                     if wide {
                         HStack(alignment: .top, spacing: 20) {
                             scorePanel.frame(maxWidth: 420)
-                            inputPanel
+                            inputPanel(compact: false)
                         }
                     } else {
-                        ScrollView {
-                            VStack(spacing: 14) {
-                                scorePanel
-                                inputPanel
-                            }
+                        ViewThatFits(in: .vertical) {
+                            compactGameLayout
+                            ScrollView { compactGameLayout }
                         }
                     }
                 }
@@ -608,7 +742,67 @@ struct GameView: View {
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 22))
     }
 
-    private var inputPanel: some View {
+    private var compactGameLayout: some View {
+        VStack(spacing: 8) {
+            compactScorePanel
+            inputPanel(compact: true)
+        }
+    }
+
+    private var compactScorePanel: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 8) {
+                Label("\(store.gameType.rawValue)", systemImage: "scope")
+                    .font(.caption.bold()).foregroundStyle(.secondary)
+                Text(store.doubleOut ? "DOUBLE OUT" : "STRAIGHT OUT")
+                    .font(.caption2.bold()).foregroundStyle(DartPalette.red)
+                Spacer()
+                Text("SET \(store.activePlayer.setCount + 1) · LEG \(store.activePlayer.legs + 1)")
+                    .font(.caption2.bold()).foregroundStyle(.secondary)
+            }
+
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
+                ForEach(Array(store.players.enumerated()), id: \.element.id) { index, player in
+                    CompactPlayerScoreCard(player: player, active: index == store.activePlayerIndex)
+                }
+            }
+
+            HStack(spacing: 7) {
+                Text(store.message ?? "RUNDA \(store.turnTotal)")
+                    .font(.caption2.bold())
+                    .foregroundStyle(store.message == nil ? Color.secondary : DartPalette.red)
+                    .frame(minWidth: 62, alignment: .leading)
+                ForEach(0..<3, id: \.self) { index in
+                    Text(index < store.darts.count ? store.darts[index].label : "—")
+                        .font(.system(.subheadline, design: .rounded, weight: .bold))
+                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+                }
+            }
+
+            if let hint = store.checkoutHint {
+                HStack(spacing: 8) {
+                    Image(systemName: "lightbulb.fill").foregroundStyle(DartPalette.cream)
+                    if checkoutDisplay == .text {
+                        Text(hint).font(.subheadline.monospacedDigit().bold()).lineLimit(1)
+                    } else {
+                        CheckoutDartboardView(hint: hint).frame(maxHeight: 150)
+                    }
+                    Spacer(minLength: 4)
+                    Picker("Prikaz checkouta", selection: $checkoutDisplay) {
+                        ForEach(CheckoutDisplay.allCases) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden().pickerStyle(.segmented).frame(width: 106)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 7)
+                .background(DartPalette.cream.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
+        .padding(10)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func inputPanel(compact: Bool) -> some View {
         VStack(spacing: 12) {
             Picker("Način unosa", selection: $inputMode) {
                 ForEach(InputMode.allCases) { Text($0.title).tag($0) }
@@ -625,8 +819,8 @@ struct GameView: View {
                 DartboardInputView(store: store)
             }
         }
-        .padding(18)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 22))
+        .padding(compact ? 10 : 18)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: compact ? 18 : 22))
         .disabled(store.isTransitioning || store.isBotTurn)
     }
 
@@ -794,6 +988,37 @@ struct GameView: View {
         case .double: DartPalette.green
         case .triple: DartPalette.red
         }
+    }
+}
+
+private struct CompactPlayerScoreCard: View {
+    let player: Player
+    let active: Bool
+
+    var body: some View {
+        VStack(spacing: 3) {
+            HStack(spacing: 5) {
+                Circle()
+                    .fill(active ? DartPalette.red : Color.secondary.opacity(0.35))
+                    .frame(width: 7, height: 7)
+                Text(player.name).font(.caption.bold()).lineLimit(1)
+                if player.botDifficulty != nil { Image(systemName: "cpu").font(.caption2).foregroundStyle(DartPalette.gold) }
+                Spacer(minLength: 0)
+            }
+            Text("\(player.score)")
+                .font(.system(size: 38, weight: .black, design: .rounded))
+                .monospacedDigit().minimumScaleFactor(0.72)
+            Text("S \(player.setCount) · L \(player.legs) · AVG \(player.threeDartAverage, specifier: "%.1f")")
+                .font(.caption2.bold()).foregroundStyle(.secondary)
+                .lineLimit(1).minimumScaleFactor(0.65)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .frame(maxWidth: .infinity)
+        .background(active ? DartPalette.red.opacity(0.14) : DartPalette.ink.opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(active ? DartPalette.red.opacity(0.8) : .clear, lineWidth: 1.25))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(player.name), rezultat \(player.score), \(player.setCount) setova, \(player.legs) legova")
+        .accessibilityValue(active ? "Na potezu" : "Čeka")
     }
 }
 

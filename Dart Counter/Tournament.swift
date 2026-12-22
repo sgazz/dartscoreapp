@@ -250,6 +250,9 @@ private struct CupSetupView: View {
 
     var body: some View {
         Form {
+            Section {
+                ModeDescription("Napravi eliminacioni turnir za 2–32 igrača i prati napredovanje kroz kostur kupa.", icon: "trophy.fill")
+            }
             Section("FORMAT KUPA") {
                 HStack {
                     Text("Broj igrača")
