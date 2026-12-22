@@ -142,7 +142,7 @@ struct PlayerStatisticsView: View {
         }
     }
 
-    private func metric(_ title: String, _ value: String, _ icon: String) -> some View {
+    private func metric(_ title: LocalizedStringKey, _ value: String, _ icon: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Label(title, systemImage: icon).font(.caption2.bold()).foregroundStyle(.secondary)
             Text(value).font(.title.bold()).monospacedDigit()
@@ -212,7 +212,7 @@ struct PlayerStatisticsView: View {
         }
     }
 
-    private func chartCard<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    private func chartCard<Content: View>(_ title: LocalizedStringKey, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title).font(.caption.bold()).foregroundStyle(.secondary)
             content()

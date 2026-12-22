@@ -60,10 +60,10 @@ enum MatchExporter {
     }
 
     static func csvText(for match: MatchRecord) -> String {
-        let header = "Igrač,Status,Setovi,Legovi,Prosek,First 9,Checkout %,Najbolja runda,100+,140+,180,Najveći checkout,Bačene strelice"
+        let header = String(localized: "Igrač,Status,Setovi,Legovi,Prosek,First 9,Checkout %,Najbolja runda,100+,140+,180,Najveći checkout,Bačene strelice")
         let rows = match.players.map { player in
             [
-                csvField(player.name), match.effectiveStatus.rawValue,
+                csvField(player.name), match.effectiveStatus.title,
                 "\(player.sets ?? 0)", "\(player.legs)", String(format: "%.2f", player.average),
                 String(format: "%.2f", player.firstNineAverage ?? 0), String(format: "%.1f", player.checkoutPercentage ?? 0),
                 "\(player.bestVisit)", "\(player.tonPlus ?? 0)", "\(player.tonFortyPlus ?? 0)",
@@ -100,13 +100,18 @@ enum MatchExporter {
     enum ExportError: Error { case creationFailed }
 }
 
-enum MatchExportKind: String, Identifiable {
-    case text = "Tekst rezultata"
-    case pdf = "PDF zapisnik"
-    case csv = "CSV statistika"
-    case image = "Kartica kao slika"
+enum MatchExportKind: Identifiable {
+    case text, pdf, csv, image
 
-    var id: String { rawValue }
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .text: String(localized: "Tekst rezultata")
+        case .pdf: String(localized: "PDF zapisnik")
+        case .csv: String(localized: "CSV statistika")
+        case .image: String(localized: "Kartica kao slika")
+        }
+    }
     var contentType: UTType {
         switch self {
         case .text: .plainText
@@ -154,7 +159,7 @@ struct MatchExportPreviewView: View {
                 }.controlSize(.large)
             }
             .padding(20)
-            .navigationTitle(kind.rawValue)
+            .navigationTitle(kind.title)
             .toolbar { Button("Gotovo") { dismiss() } }
         }
         .frame(idealWidth: 760, idealHeight: 720)
@@ -236,7 +241,7 @@ private struct MatchPDFView: View {
                 ExportMetric(title: "IGRA", value: "\(match.gameScore)")
                 ExportMetric(title: "PRAVILO", value: match.doubleOut ? "Double out" : "Straight out")
                 ExportMetric(title: "FORMAT", value: "\(match.legsToWin)L / \(match.setsToWin ?? 1)S")
-                ExportMetric(title: "ISHOD", value: match.effectiveStatus == .completed ? match.winnerName : "Prekinuta")
+                ExportMetric(title: "ISHOD", value: match.effectiveStatus == .completed ? match.winnerName : String(localized: "Prekinuta"))
             }
             ForEach(match.players) { player in
                 VStack(alignment: .leading, spacing: 12) {
@@ -286,7 +291,7 @@ private struct MatchShareCard: View {
 }
 
 private struct ExportMetric: View {
-    let title: String
+    let title: LocalizedStringKey
     let value: String
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {

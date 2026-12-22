@@ -10,7 +10,11 @@ import AppKit
 enum AppTheme: String, Codable, CaseIterable, Identifiable {
     case system, light, dark
     var id: String { rawValue }
-    var title: String { switch self { case .system: "System"; case .light: "Light"; case .dark: "Dark" } }
+    var title: String { switch self {
+        case .system: String(localized: "Sistem")
+        case .light: String(localized: "Svetla")
+        case .dark: String(localized: "Tamna")
+    } }
     var colorScheme: ColorScheme? { switch self { case .system: nil; case .light: .light; case .dark: .dark } }
 }
 

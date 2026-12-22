@@ -269,7 +269,7 @@ struct PlayerProfilesView: View {
                 decoder.dateDecodingStrategy = .iso8601
                 let file = try decoder.decode(PlayerProfileFile.self, from: data)
                 store.importProfile(file.profile)
-            } catch { importError = "Profil nije moguće uvesti: \(error.localizedDescription)" }
+            } catch { importError = String(localized: "Profil nije moguće uvesti: \(error.localizedDescription)") }
         }
         .alert("Uvoz profila", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
             Button("U redu") { importError = nil }

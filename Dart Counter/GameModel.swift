@@ -10,10 +10,34 @@ enum GameType: Int, CaseIterable, Identifiable, Codable {
     var title: String { "\(rawValue)" }
 }
 
+enum BotDifficulty: String, CaseIterable, Identifiable, Codable {
+    case beginner, advanced, professional
+
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .beginner: String(localized: "Početnik")
+        case .advanced: String(localized: "Napredni")
+        case .professional: String(localized: "Profesionalac")
+        }
+    }
+    var botName: String {
+        switch self {
+        case .beginner: String(localized: "Bot Početnik")
+        case .advanced: String(localized: "Bot Napredni")
+        case .professional: String(localized: "Bot Profesionalac")
+        }
+    }
+    fileprivate var accuracy: Double {
+        switch self { case .beginner: 0.12; case .advanced: 0.30; case .professional: 0.48 }
+    }
+}
+
 struct Player: Identifiable, Equatable, Codable {
     var id = UUID()
     var profileID: UUID?
     var name: String
+    var botDifficulty: BotDifficulty? = nil
     var score: Int
     var legs: Int = 0
     var totalScored: Int = 0
@@ -60,9 +84,9 @@ enum DartMultiplier: Int, CaseIterable, Identifiable, Codable {
 
     var title: String {
         switch self {
-        case .single: "Single"
-        case .double: "Double"
-        case .triple: "Triple"
+        case .single: String(localized: "Single")
+        case .double: String(localized: "Double")
+        case .triple: String(localized: "Triple")
         }
     }
 }
@@ -74,7 +98,7 @@ struct DartThrow: Identifiable, Equatable, Codable {
 
     var value: Int { segment * multiplier.rawValue }
     var label: String {
-        if segment == 0 { return "Miss" }
+        if segment == 0 { return String(localized: "Promašaj") }
         if segment == 25 { return multiplier == .double ? "Bull" : "25" }
         return "\(multiplier.shortName)\(segment)"
     }
@@ -108,15 +132,16 @@ final class GameStore: ObservableObject {
     private var history: [TurnSnapshot] = []
     private var transitionTask: Task<Void, Never>?
 
-    init(gameType: GameType, playerNames: [String], doubleOut: Bool, legsToWin: Int, setsToWin: Int, startingPlayerIndex: Int) {
+    init(gameType: GameType, playerNames: [String], doubleOut: Bool, legsToWin: Int, setsToWin: Int, startingPlayerIndex: Int, botDifficulty: BotDifficulty? = nil) {
         self.gameType = gameType
         self.doubleOut = doubleOut
         self.legsToWin = legsToWin
         self.setsToWin = setsToWin
-        self.players = playerNames.map { name in
+        self.players = playerNames.enumerated().map { index, name in
             Player(
                 profileID: PlayerProfileStore.shared.profiles.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame })?.id,
                 name: name,
+                botDifficulty: index == 1 ? botDifficulty : nil,
                 score: gameType.rawValue
             )
         }
@@ -124,6 +149,7 @@ final class GameStore: ObservableObject {
         self.activePlayerIndex = self.legStarterIndex
         self.turnStartScore = gameType.rawValue
         persist()
+        scheduleBotTurnIfNeeded()
     }
 
     init?(saved: SavedGame) {
@@ -150,9 +176,11 @@ final class GameStore: ObservableObject {
             message = nil
         }
         persist()
+        scheduleBotTurnIfNeeded()
     }
 
     var activePlayer: Player { players[activePlayerIndex] }
+    var isBotTurn: Bool { activePlayer.botDifficulty != nil && winnerIndex == nil }
     var turnTotal: Int { darts.reduce(0) { $0 + $1.value } }
     var canUndo: Bool { !history.isEmpty }
     var checkoutHint: String? {
@@ -186,7 +214,7 @@ final class GameStore: ObservableObject {
         if remaining < 0 || (doubleOut && remaining == 1) {
             players[activePlayerIndex].score = turnStartScore
             recordVisit(scored: 0)
-            message = "Bust"
+            message = String(localized: "Bust")
             FeedbackManager.shared.play(.warning)
             finishTurn(after: 0.65)
             return
@@ -202,7 +230,7 @@ final class GameStore: ObservableObject {
             } else {
                 players[activePlayerIndex].score = turnStartScore
                 recordVisit(scored: 0)
-                message = "Bust — potreban je double"
+                message = String(localized: "Bust — potreban je double")
                 FeedbackManager.shared.play(.warning)
                 finishTurn(after: 0.65)
             }
@@ -229,6 +257,7 @@ final class GameStore: ObservableObject {
         winnerIndex = snapshot.winnerIndex
         FeedbackManager.shared.play(.selection)
         persist()
+        scheduleBotTurnIfNeeded()
     }
 
     func nextLeg() {
@@ -248,6 +277,7 @@ final class GameStore: ObservableObject {
         message = nil
         selectedMultiplier = .single
         persist()
+        scheduleBotTurnIfNeeded()
     }
 
     func rematch() {
@@ -278,6 +308,7 @@ final class GameStore: ObservableObject {
         message = nil
         selectedMultiplier = .single
         persist()
+        scheduleBotTurnIfNeeded()
     }
 
     func abandonMatch() {
@@ -311,20 +342,65 @@ final class GameStore: ObservableObject {
             message = nil
             isTransitioning = false
             persist()
+            scheduleBotTurnIfNeeded()
         }
     }
 
+    private func scheduleBotTurnIfNeeded() {
+        guard winnerIndex == nil, !isTransitioning, activePlayer.botDifficulty != nil else { return }
+        transitionTask?.cancel()
+        transitionTask = Task {
+            try? await Task.sleep(for: .milliseconds(650))
+            guard !Task.isCancelled, winnerIndex == nil, let difficulty = activePlayer.botDifficulty else { return }
+            for _ in 0..<3 {
+                guard !Task.isCancelled, winnerIndex == nil, activePlayer.botDifficulty != nil, !isTransitioning else { break }
+                let target = botTarget(for: activePlayer.score - turnTotal)
+                let hit = botHit(aimingAt: target, difficulty: difficulty)
+                selectedMultiplier = hit.multiplier
+                throwDart(segment: hit.segment)
+                try? await Task.sleep(for: .milliseconds(520))
+            }
+        }
+    }
+
+    private func botTarget(for remaining: Int) -> DartThrow {
+        if let hint = CheckoutTable.suggestion(for: remaining, doubleOut: doubleOut, maxDarts: 3),
+           let first = hint.components(separatedBy: "·").first?.trimmingCharacters(in: .whitespaces),
+           let dart = parseBotDart(first) { return dart }
+        if remaining <= 40, remaining.isMultiple(of: 2), doubleOut { return DartThrow(segment: remaining / 2, multiplier: .double) }
+        if remaining < 60 { return DartThrow(segment: min(20, max(1, remaining)), multiplier: .single) }
+        return DartThrow(segment: 20, multiplier: .triple)
+    }
+
+    private func parseBotDart(_ label: String) -> DartThrow? {
+        if label == "Bull" { return DartThrow(segment: 25, multiplier: .double) }
+        if label == "25" { return DartThrow(segment: 25, multiplier: .single) }
+        guard let prefix = label.first, let segment = Int(label.dropFirst()) else { return nil }
+        let multiplier: DartMultiplier = prefix == "D" ? .double : (prefix == "T" ? .triple : .single)
+        return DartThrow(segment: segment, multiplier: multiplier)
+    }
+
+    private func botHit(aimingAt target: DartThrow, difficulty: BotDifficulty) -> DartThrow {
+        if Double.random(in: 0...1) < difficulty.accuracy { return target }
+        if Double.random(in: 0...1) < 0.08 { return DartThrow(segment: 0, multiplier: .single) }
+        if target.segment == 25 { return DartThrow(segment: Int.random(in: 1...20), multiplier: .single) }
+        let neighbors = [20:[1,5], 1:[18,20], 18:[4,1], 4:[13,18], 13:[6,4], 6:[10,13], 10:[15,6], 15:[2,10], 2:[17,15], 17:[3,2], 3:[19,17], 19:[7,3], 7:[16,19], 16:[8,7], 8:[11,16], 11:[14,8], 14:[9,11], 9:[12,14], 12:[5,9], 5:[20,12]]
+        let segment = neighbors[target.segment]?.randomElement() ?? target.segment
+        let multiplier: DartMultiplier = Double.random(in: 0...1) < 0.65 ? .single : target.multiplier
+        return DartThrow(segment: segment, multiplier: multiplier)
+    }
+
     func enterVisit(total: Int, dartsUsed: Int, finishedOnDouble: Bool) -> String? {
-        guard winnerIndex == nil, !isTransitioning, darts.isEmpty else { return "Sačekaj sledeću rundu." }
-        guard (0...180).contains(total) else { return "Runda mora biti između 0 i 180." }
-        guard (1...3).contains(dartsUsed) else { return "Izaberi broj strelica." }
+        guard winnerIndex == nil, !isTransitioning, darts.isEmpty else { return String(localized: "Sačekaj sledeću rundu.") }
+        guard (0...180).contains(total) else { return String(localized: "Runda mora biti između 0 i 180.") }
+        guard (1...3).contains(dartsUsed) else { return String(localized: "Izaberi broj strelica.") }
         guard DartScoring.isReachable(total: total, darts: dartsUsed) else {
-            return "\(total) nije moguć sa \(dartsUsed) strelice."
+            return String(localized: "\(total) nije moguć sa \(dartsUsed) strelice.")
         }
 
         let remaining = turnStartScore - total
         if remaining == 0 && doubleOut && !finishedOnDouble {
-            return "Potvrdi da je poslednja strelica bila double."
+            return String(localized: "Potvrdi da je poslednja strelica bila double.")
         }
 
         saveSnapshot()
@@ -333,7 +409,7 @@ final class GameStore: ObservableObject {
         if remaining < 0 || (doubleOut && remaining == 1) {
             players[activePlayerIndex].score = turnStartScore
             recordVisit(scored: 0, dartsUsed: dartsUsed)
-            message = "Bust"
+            message = String(localized: "Bust")
             FeedbackManager.shared.play(.warning)
             finishTurn(after: 0.65)
             return nil
@@ -353,16 +429,16 @@ final class GameStore: ObservableObject {
 
         players[activePlayerIndex].score = remaining
         recordVisit(scored: total, dartsUsed: dartsUsed)
-        message = "Runda  \(total)"
+        message = String(localized: "Runda \(total)")
         finishTurn(after: 0.25)
         return nil
     }
 
     func enterRemaining(_ remaining: Int, dartsUsed: Int, finishedOnDouble: Bool) -> String? {
-        guard remaining >= 0 else { return "Preostali rezultat ne može biti negativan." }
-        guard remaining <= activePlayer.score else { return "Preostali rezultat mora biti manji od trenutnog." }
+        guard remaining >= 0 else { return String(localized: "Preostali rezultat ne može biti negativan.") }
+        guard remaining <= activePlayer.score else { return String(localized: "Preostali rezultat mora biti manji od trenutnog.") }
         let total = activePlayer.score - remaining
-        guard total <= 180 else { return "Jednom rundom može se skinuti najviše 180." }
+        guard total <= 180 else { return String(localized: "Jednom rundom može se skinuti najviše 180.") }
         return enterVisit(total: total, dartsUsed: dartsUsed, finishedOnDouble: finishedOnDouble)
     }
 
@@ -391,9 +467,9 @@ final class GameStore: ObservableObject {
         }
         winnerIndex = activePlayerIndex
         FeedbackManager.shared.play(.success)
-        if isMatchOver { message = "Meč za \(activePlayer.name)!"; MatchHistoryStore.shared.add(game: self) }
-        else if players[activePlayerIndex].legs >= legsToWin { message = "Set za \(activePlayer.name)!" }
-        else { message = "Leg za \(activePlayer.name)!" }
+        if isMatchOver { message = String(localized: "Meč za \(activePlayer.name)!"); MatchHistoryStore.shared.add(game: self) }
+        else if players[activePlayerIndex].legs >= legsToWin { message = String(localized: "Set za \(activePlayer.name)!") }
+        else { message = String(localized: "Leg za \(activePlayer.name)!") }
     }
 
     private func persist() {

@@ -71,7 +71,7 @@ final class WatchGameStore: NSObject, ObservableObject, WCSessionDelegate {
         let context = session?.receivedApplicationContext ?? [:]
         if context["activeGameRemoved"] as? Bool == true {
             players = []
-            status = "Nema aktivne partije"
+            status = String(localized: "Nema aktivne partije")
             return
         }
         if let data = context["activeGameData"] as? Data,
@@ -80,7 +80,7 @@ final class WatchGameStore: NSObject, ObservableObject, WCSessionDelegate {
               let envelope = try? JSONDecoder().decode(CloudEnvelope.self, from: wrapped),
               let saved = try? JSONDecoder().decode(WatchSavedGame.self, from: envelope.data),
               saved.players.indices.contains(saved.activePlayerIndex) else {
-            players = []; status = "Nema aktivne partije"; return
+            players = []; status = String(localized: "Nema aktivne partije"); return
         }
         players = saved.players
         activeIndex = saved.activePlayerIndex
@@ -122,7 +122,7 @@ final class WatchGameStore: NSObject, ObservableObject, WCSessionDelegate {
     func sendVisit() {
         guard let player = activePlayer else { return }
         let total = Int(visitTotal)
-        guard (0...180).contains(total) else { status = "Rezultat 0–180"; WKInterfaceDevice.current().play(.failure); return }
+        guard (0...180).contains(total) else { status = String(localized: "Rezultat 0–180"); WKInterfaceDevice.current().play(.failure); return }
         let visit = WatchVisit(id: UUID(), activePlayerID: player.id, total: total, dartsUsed: dartsUsed, finishedOnDouble: finishedOnDouble, createdAt: Date())
         guard let data = try? JSONEncoder().encode(visit),
               let wrapped = try? JSONEncoder().encode(CloudEnvelope(modifiedAt: Date(), data: data)) else { return }
@@ -138,7 +138,7 @@ final class WatchGameStore: NSObject, ObservableObject, WCSessionDelegate {
         }
         cloud.set(wrapped, forKey: visitKey)
         _ = cloud.synchronize()
-        status = "Poslato: \(total)"
+        status = String(localized: "Poslato: \(total)")
         visitTotal = 0; dartsUsed = 3; finishedOnDouble = false
         WKInterfaceDevice.current().play(.success)
     }
@@ -176,7 +176,7 @@ final class WatchGameStore: NSObject, ObservableObject, WCSessionDelegate {
     private func receive(context: [String: Any]) {
         if context["activeGameRemoved"] as? Bool == true {
             players = []
-            status = "Nema aktivne partije"
+            status = String(localized: "Nema aktivne partije")
         } else if let data = context["activeGameData"] as? Data {
             _ = apply(gameData: data)
         }

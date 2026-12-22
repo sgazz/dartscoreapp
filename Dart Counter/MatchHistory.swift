@@ -4,6 +4,13 @@ import Combine
 enum MatchStatus: String, Codable {
     case completed
     case abandoned
+
+    var title: String {
+        switch self {
+        case .completed: String(localized: "Završena")
+        case .abandoned: String(localized: "Prekinuta")
+        }
+    }
 }
 
 struct MatchPlayerResult: Codable, Identifiable {
@@ -11,6 +18,7 @@ struct MatchPlayerResult: Codable, Identifiable {
     let playerID: UUID?
     let profileID: UUID?
     let name: String
+    let isBot: Bool?
     let legs: Int
     let average: Double
     let bestVisit: Int
@@ -38,11 +46,12 @@ struct MatchRecord: Codable, Identifiable {
     var effectiveStatus: MatchStatus { status ?? .completed }
 
     var shareText: String {
-        let rules = "\(gameScore) · \(doubleOut ? "Double out" : "Straight out") · \(legsToWin) lega / \(setsToWin ?? 1) seta"
+        let outRule = doubleOut ? String(localized: "Double out") : String(localized: "Straight out")
+        let rules = String(localized: "\(gameScore) · \(outRule) · \(legsToWin) lega / \(setsToWin ?? 1) seta")
         let results = players.map {
-            "\($0.name): \($0.sets ?? 0) setova, prosek \(String(format: "%.1f", $0.average)), najbolja runda \($0.bestVisit)"
+            String(localized: "\($0.name): \($0.sets ?? 0) setova, prosek \(String(format: "%.1f", $0.average)), najbolja runda \($0.bestVisit)")
         }.joined(separator: "\n")
-        let outcome = effectiveStatus == .completed ? "Pobednik: \(winnerName)" : "Partija je prekinuta"
+        let outcome = effectiveStatus == .completed ? String(localized: "Pobednik: \(winnerName)") : String(localized: "Partija je prekinuta")
         return "🎯 Dart Counter\n\(rules)\n\(outcome)\n\n\(results)"
     }
 }
@@ -112,6 +121,7 @@ final class MatchHistoryStore: ObservableObject {
                     playerID: $0.id,
                     profileID: $0.profileID,
                     name: $0.name,
+                    isBot: $0.botDifficulty != nil,
                     legs: $0.legs,
                     average: $0.threeDartAverage,
                     bestVisit: $0.bestVisit,
@@ -168,12 +178,12 @@ final class MatchHistoryStore: ObservableObject {
             let data = try JSONEncoder().encode(matches)
             ICloudSync.shared.save(data, forKey: defaultsKey)
             guard ICloudSync.shared.load(forKey: defaultsKey) == data else {
-                lastSaveError = "Podaci nisu mogli biti potvrđeni nakon snimanja."
+                lastSaveError = String(localized: "Podaci nisu mogli biti potvrđeni nakon snimanja.")
                 return
             }
             lastSaveError = nil
         } catch {
-            lastSaveError = "Istorija nije sačuvana: \(error.localizedDescription)"
+            lastSaveError = String(localized: "Istorija nije sačuvana: \(error.localizedDescription)")
         }
     }
 }

@@ -324,10 +324,10 @@ private struct CupBracketView: View {
 
     private func roundTitle(_ round: Int, total: Int) -> String {
         let remaining = total - round
-        if remaining == 1 { return "FINALE" }
-        if remaining == 2 { return "POLUFINALE" }
-        if remaining == 3 { return "ČETVRTFINALE" }
-        return "KOLO \(round + 1)"
+        if remaining == 1 { return String(localized: "FINALE") }
+        if remaining == 2 { return String(localized: "POLUFINALE") }
+        if remaining == 3 { return String(localized: "ČETVRTFINALE") }
+        return String(localized: "KOLO \(round + 1)")
     }
 }
 
@@ -396,12 +396,12 @@ private struct CupBracketDiagram: View {
 
     private func roundTitle(_ round: Int) -> String {
         let remaining = tournament.rounds.count - round
-        if remaining == 1 { return "FINALE" }
-        if remaining == 2 { return "1/2 FINALE" }
-        if remaining == 3 { return "1/4 FINALE" }
-        if remaining == 4 { return "1/8 FINALA" }
-        if remaining == 5 { return "1/16 FINALA" }
-        return "KOLO \(round + 1)"
+        if remaining == 1 { return String(localized: "FINALE") }
+        if remaining == 2 { return String(localized: "1/2 FINALE") }
+        if remaining == 3 { return String(localized: "1/4 FINALE") }
+        if remaining == 4 { return String(localized: "1/8 FINALA") }
+        if remaining == 5 { return String(localized: "1/16 FINALA") }
+        return String(localized: "KOLO \(round + 1)")
     }
 
     private func drawConnectors(context: inout GraphicsContext) {

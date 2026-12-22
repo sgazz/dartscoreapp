@@ -17,14 +17,15 @@ struct ContentView: View {
                         self.game = nil
                     }
                 } else {
-                    SetupView { type, names, doubleOut, legsToWin, setsToWin, startingPlayerIndex in
+                    SetupView { type, names, doubleOut, legsToWin, setsToWin, startingPlayerIndex, botDifficulty in
                         game = GameStore(
                             gameType: type,
                             playerNames: names,
                             doubleOut: doubleOut,
                             legsToWin: legsToWin,
                             setsToWin: setsToWin,
-                            startingPlayerIndex: startingPlayerIndex
+                            startingPlayerIndex: startingPlayerIndex,
+                            botDifficulty: botDifficulty
                         )
                     }
                 }
@@ -64,6 +65,8 @@ private struct SetupView: View {
     @State private var doubleOut = true
     @State private var legsToWin = 2
     @State private var setsToWin = 1
+    @State private var playAgainstBot = false
+    @State private var botDifficulty: BotDifficulty = .beginner
     @State private var showHistory = false
     @State private var showProfiles = false
     @State private var showCricket = false
@@ -73,9 +76,9 @@ private struct SetupView: View {
     @State private var showCup = false
     @ObservedObject private var profiles = PlayerProfileStore.shared
 
-    let start: (GameType, [String], Bool, Int, Int, Int) -> Void
+    let start: (GameType, [String], Bool, Int, Int, Int, BotDifficulty?) -> Void
 
-    init(start: @escaping (GameType, [String], Bool, Int, Int, Int) -> Void) {
+    init(start: @escaping (GameType, [String], Bool, Int, Int, Int, BotDifficulty?) -> Void) {
         self.start = start
         guard let saved = SetupPreferencesStore.load() else { return }
         let safeCount = min(4, max(1, saved.playerCount))
@@ -140,20 +143,43 @@ private struct SetupView: View {
 
                         VStack(alignment: .leading, spacing: 10) {
                             SectionTitle("IGRAČI")
+                            Toggle("Virtuelni protivnik", isOn: $playAgainstBot)
+                                .tint(DartPalette.red)
+                                .onChange(of: playAgainstBot) { _, enabled in
+                                    if enabled { playerCount = 2; startingPlayerIndex = min(startingPlayerIndex, 1) }
+                                }
+
+                            if playAgainstBot {
+                                Picker("Nivo bota", selection: $botDifficulty) {
+                                    ForEach(BotDifficulty.allCases) { Text($0.title).tag($0) }
+                                }
+                                .pickerStyle(.segmented)
+                            }
+
                             Picker("Broj igrača", selection: $playerCount) {
                                 ForEach(1...4, id: \.self) { count in
                                     Text("\(count)").tag(count)
                                 }
                             }
                             .pickerStyle(.segmented)
+                            .disabled(playAgainstBot)
 
                             ForEach(0..<playerCount, id: \.self) { index in
-                                PlayerNameField(number: index + 1, text: $playerNames[index], profiles: profiles.profiles)
+                                if playAgainstBot && index == 1 {
+                                    Label(botDifficulty.botName, systemImage: "cpu")
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(12)
+                                        .background(.black.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
+                                } else {
+                                    PlayerNameField(number: index + 1, text: $playerNames[index], profiles: profiles.profiles)
+                                }
                             }
 
                             Picker("Prvi baca", selection: $startingPlayerIndex) {
                                 ForEach(0..<playerCount, id: \.self) { index in
-                                    Text(playerNames[index].isEmpty ? "Igrač \(index + 1)" : playerNames[index]).tag(index)
+                                    Text(playAgainstBot && index == 1
+                                         ? botDifficulty.botName
+                                         : (playerNames[index].isEmpty ? "Igrač \(index + 1)" : playerNames[index])).tag(index)
                                 }
                             }
                             .onChange(of: playerCount) { _, count in
@@ -192,7 +218,9 @@ private struct SetupView: View {
 
                         Button {
                             let names = (0..<playerCount).map { index in
-                                clean(playerNames[index], fallback: "Igrač \(index + 1)")
+                                playAgainstBot && index == 1
+                                    ? botDifficulty.botName
+                                    : clean(playerNames[index], fallback: "Igrač \(index + 1)")
                             }
                             SetupPreferencesStore.save(SetupPreferences(
                                 gameType: gameType,
@@ -203,7 +231,7 @@ private struct SetupView: View {
                                 legsToWin: legsToWin
                                 , setsToWin: setsToWin
                             ))
-                            start(gameType, names, doubleOut, legsToWin, setsToWin, startingPlayerIndex)
+                            start(gameType, names, doubleOut, legsToWin, setsToWin, startingPlayerIndex, playAgainstBot ? botDifficulty : nil)
                         } label: {
                             Label("Započni partiju", systemImage: "play.fill")
                                 .font(.headline)
@@ -246,7 +274,7 @@ private struct SetupView: View {
         return value.isEmpty ? fallback : value
     }
 
-    private func homeModeLabel(_ title: String, systemImage: String) -> some View {
+    private func homeModeLabel(_ title: LocalizedStringKey, systemImage: String) -> some View {
         Label(title, systemImage: systemImage)
             .font(.subheadline.bold())
             .lineLimit(1)
@@ -315,7 +343,7 @@ private struct HistoryView: View {
             )) {
                 Button("U redu") { history.lastSaveError = nil }
             } message: {
-                Text(history.lastSaveError ?? "Nepoznata greška")
+                Text(history.lastSaveError ?? String(localized: "Nepoznata greška"))
             }
         }
     }
@@ -388,6 +416,10 @@ private struct MatchHistoryRow: View {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Text(player.name).fontWeight(.semibold).lineLimit(1)
+                            if player.isBot == true {
+                                Image(systemName: "cpu").foregroundStyle(DartPalette.gold)
+                                    .accessibilityLabel("Virtuelni protivnik")
+                            }
                             Spacer()
                             Text("\(player.legs)").font(.title3.bold()).monospacedDigit()
                         }
@@ -409,18 +441,23 @@ private struct MatchHistoryRow: View {
 }
 
 struct GameView: View {
-    private enum InputMode: String, CaseIterable, Identifiable {
-        case darts = "Strelice"
-        case visit = "Zbir runde"
-        case remaining = "Preostalo"
-        case board = "Meta"
-        var id: String { rawValue }
+    private enum InputMode: CaseIterable, Identifiable {
+        case darts, visit, remaining, board
+        var id: Self { self }
+        var title: String {
+            switch self {
+            case .darts: String(localized: "Strelice")
+            case .visit: String(localized: "Zbir runde")
+            case .remaining: String(localized: "Preostalo")
+            case .board: String(localized: "Meta")
+            }
+        }
     }
 
-    private enum CheckoutDisplay: String, CaseIterable, Identifiable {
-        case text = "Tekst"
-        case board = "Meta"
-        var id: String { rawValue }
+    private enum CheckoutDisplay: CaseIterable, Identifiable {
+        case text, board
+        var id: Self { self }
+        var title: String { self == .text ? String(localized: "Tekst") : String(localized: "Meta") }
     }
 
     @ObservedObject var store: GameStore
@@ -463,7 +500,7 @@ struct GameView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Button("Undo", systemImage: "arrow.uturn.backward") { store.undo() }
-                    .disabled(!store.canUndo)
+                    .disabled(!store.canUndo || store.isBotTurn)
             }
         }
         .confirmationDialog("Završiti trenutnu partiju?", isPresented: $showExitConfirmation) {
@@ -496,9 +533,9 @@ struct GameView: View {
     }
 
     private var resultTitle: String {
-        if store.isMatchOver { return "Meč je osvojio \(winnerName)!" }
-        if let index = store.winnerIndex, store.players[index].legs >= store.legsToWin { return "Set za \(winnerName)!" }
-        return "Leg za \(winnerName)!"
+        if store.isMatchOver { return String(localized: "Meč je osvojio \(winnerName)!") }
+        if let index = store.winnerIndex, store.players[index].legs >= store.legsToWin { return String(localized: "Set za \(winnerName)!") }
+        return String(localized: "Leg za \(winnerName)!")
     }
 
     private var matchSummary: String {
@@ -506,7 +543,7 @@ struct GameView: View {
         let averages = store.players
             .map { "\($0.name): \(String(format: "%.1f", $0.threeDartAverage))" }
             .joined(separator: "  ·  ")
-        return "Setovi/legovi: \(legs)\nProsek: \(averages)"
+        return String(localized: "Setovi/legovi: \(legs)\nProsek: \(averages)")
     }
 
     private var winnerPresented: Binding<Bool> {
@@ -549,7 +586,7 @@ struct GameView: View {
                         Text("CHECKOUT").font(.caption2.bold()).foregroundStyle(.secondary)
                         Spacer()
                         Picker("Prikaz checkouta", selection: $checkoutDisplay) {
-                            ForEach(CheckoutDisplay.allCases) { Text($0.rawValue).tag($0) }
+                            ForEach(CheckoutDisplay.allCases) { Text($0.title).tag($0) }
                         }
                         .pickerStyle(.segmented)
                         .frame(maxWidth: 190)
@@ -574,7 +611,7 @@ struct GameView: View {
     private var inputPanel: some View {
         VStack(spacing: 12) {
             Picker("Način unosa", selection: $inputMode) {
-                ForEach(InputMode.allCases) { Text($0.rawValue).tag($0) }
+                ForEach(InputMode.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
 
@@ -590,7 +627,7 @@ struct GameView: View {
         }
         .padding(18)
         .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 22))
-        .disabled(store.isTransitioning)
+        .disabled(store.isTransitioning || store.isBotTurn)
     }
 
     private var dartInput: some View {
@@ -711,7 +748,7 @@ struct GameView: View {
 
             Button {
                 guard let remaining = Int(remainingScore) else {
-                    quickError = "Unesi preostali rezultat."
+                    quickError = String(localized: "Unesi preostali rezultat.")
                     return
                 }
                 quickError = store.enterRemaining(remaining, dartsUsed: quickDarts, finishedOnDouble: quickFinishedOnDouble)
@@ -734,7 +771,7 @@ struct GameView: View {
     private func appendDigit(_ digit: Int) {
         let candidate = quickScore + String(digit)
         guard let value = Int(candidate), value <= 180 else {
-            quickError = "Maksimalan rezultat runde je 180."
+            quickError = String(localized: "Maksimalan rezultat runde je 180.")
             return
         }
         quickScore = candidate
@@ -744,7 +781,7 @@ struct GameView: View {
     private func appendRemainingDigit(_ digit: Int) {
         let candidate = remainingScore + String(digit)
         guard let value = Int(candidate), value <= store.activePlayer.score else {
-            quickError = "Rezultat ne može biti veći od \(store.activePlayer.score)."
+            quickError = String(localized: "Rezultat ne može biti veći od \(store.activePlayer.score).")
             return
         }
         remainingScore = candidate
@@ -771,7 +808,13 @@ private struct PlayerScoreCard: View {
                 .fill(active ? DartPalette.red : Color.secondary.opacity(0.25))
                 .frame(width: 10, height: 10)
             VStack(alignment: .leading, spacing: 2) {
-                Text(player.name).font(.headline).lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(player.name).font(.headline).lineLimit(1)
+                    if player.botDifficulty != nil {
+                        Image(systemName: "cpu").foregroundStyle(DartPalette.gold)
+                            .accessibilityLabel("Virtuelni protivnik")
+                    }
+                }
                 Text("SET \(player.setCount) · LEG \(player.legs) · AVG \(player.threeDartAverage, specifier: "%.1f") · F9 \(player.firstNineAverage, specifier: "%.1f") · CO \(player.checkoutPercentage, specifier: "%.0f")%")
                     .font(.caption2.bold())
                     .foregroundStyle(.secondary)
@@ -849,8 +892,8 @@ private struct PlayerNameField: View {
 }
 
 private struct SectionTitle: View {
-    let text: String
-    init(_ text: String) { self.text = text }
+    let text: LocalizedStringKey
+    init(_ text: LocalizedStringKey) { self.text = text }
     var body: some View { Text(text).font(.caption.bold()).foregroundStyle(.secondary) }
 }
 

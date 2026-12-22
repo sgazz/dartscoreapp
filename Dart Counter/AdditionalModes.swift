@@ -235,7 +235,7 @@ private struct CheckoutPracticeView: View {
         VStack(spacing: 20) {
             Text("CHECKOUT").font(.caption.bold()).foregroundStyle(.secondary)
             Text("\(target)").font(.system(size: 90, weight: .black, design: .rounded))
-            Text(CheckoutTable.suggestion(for: target, doubleOut: true) ?? "Nema izlaza").font(.title3).foregroundStyle(DartPalette.cream)
+            Text(CheckoutTable.suggestion(for: target, doubleOut: true) ?? String(localized: "Nema izlaza")).font(.title3).foregroundStyle(DartPalette.cream)
             Text("\(completed) od \(attempts) završeno").foregroundStyle(.secondary)
             ViewThatFits {
                 HStack { checkoutButtons }
@@ -260,31 +260,20 @@ private struct CheckoutPracticeView: View {
 
 struct PartyGamesView: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var mode: Int
+    private let mode: Int
 
     init(initialMode: Int = 0) {
-        _mode = State(initialValue: min(2, max(0, initialMode)))
+        mode = min(2, max(0, initialMode))
     }
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                Picker("Režim", selection: $mode) {
-                    Text("Highscore").tag(0)
-                    Text("Shanghai").tag(1)
-                    Text("Killer").tag(2)
+            Group {
+                switch mode {
+                case 0: HighscoreModeView()
+                case 1: ShanghaiModeView()
+                default: KillerModeView()
                 }
-                .pickerStyle(.segmented)
-                .padding()
-
-                Group {
-                    switch mode {
-                    case 0: HighscoreModeView()
-                    case 1: ShanghaiModeView()
-                    default: KillerModeView()
-                    }
-                }
-                .id(mode)
             }
             .navigationTitle(["Highscore", "Shanghai", "Killer"][mode])
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Gotovo") { dismiss() } } }
