@@ -1,11 +1,76 @@
 import SwiftUI
 import Combine
+import PhotosUI
+import UniformTypeIdentifiers
+import ImageIO
 
-struct PlayerProfile: Codable, Identifiable, Hashable {
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
+
+extension UTType {
+    static let dartPlayerProfile = UTType(filenameExtension: "dartprofile", conformingTo: .json)!
+}
+
+struct PlayerProfile: nonisolated Codable, Identifiable, Hashable {
     let id: UUID
     var name: String
     var colorIndex: Int
     let createdAt: Date
+    var avatarSymbol: String? = "person.fill"
+    var photoData: Data?
+}
+
+struct PlayerProfileFile: nonisolated Codable {
+    let formatVersion: Int
+    let exportedAt: Date
+    let profile: PlayerProfile
+
+    nonisolated init(profile: PlayerProfile) {
+        formatVersion = 1
+        exportedAt = Date()
+        self.profile = profile
+    }
+}
+
+struct PlayerProfileDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.dartPlayerProfile] }
+    var profile: PlayerProfile
+
+    init(profile: PlayerProfile) { self.profile = profile }
+
+    init(configuration: ReadConfiguration) throws {
+        guard let data = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        profile = try decoder.decode(PlayerProfileFile.self, from: data).profile
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        return FileWrapper(regularFileWithContents: try encoder.encode(PlayerProfileFile(profile: profile)))
+    }
+}
+
+struct PlayerProfileExport: Transferable, @unchecked Sendable {
+    let profile: PlayerProfile
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(exportedContentType: .dartPlayerProfile) { item in
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            encoder.dateEncodingStrategy = .iso8601
+            let data = try encoder.encode(PlayerProfileFile(profile: item.profile))
+            let safeName = item.profile.name.replacingOccurrences(of: "/", with: "-")
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(safeName).dartprofile")
+            try data.write(to: url, options: .atomic)
+            return SentTransferredFile(url)
+        }
+    }
 }
 
 @MainActor
@@ -31,16 +96,39 @@ final class PlayerProfileStore: ObservableObject {
         profiles = saved
     }
 
-    func add(name: String, colorIndex: Int) {
+    func add(name: String, colorIndex: Int, avatarSymbol: String, photoData: Data?) {
         let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else { return }
-        profiles.append(PlayerProfile(id: UUID(), name: cleaned, colorIndex: colorIndex, createdAt: Date()))
-        profiles.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-        save()
+        profiles.append(PlayerProfile(id: UUID(), name: cleaned, colorIndex: colorIndex, createdAt: Date(), avatarSymbol: avatarSymbol, photoData: photoData))
+        sortAndSave()
+    }
+
+    func update(_ profile: PlayerProfile, name: String, colorIndex: Int, avatarSymbol: String, photoData: Data?) {
+        let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty, let index = profiles.firstIndex(where: { $0.id == profile.id }) else { return }
+        profiles[index].name = cleaned
+        profiles[index].colorIndex = colorIndex
+        profiles[index].avatarSymbol = avatarSymbol
+        profiles[index].photoData = photoData
+        sortAndSave()
+    }
+
+    func importProfile(_ profile: PlayerProfile) {
+        var imported = profile
+        if profiles.contains(where: { $0.id == imported.id }) {
+            imported = PlayerProfile(id: UUID(), name: imported.name, colorIndex: imported.colorIndex, createdAt: Date(), avatarSymbol: imported.avatarSymbol, photoData: imported.photoData)
+        }
+        profiles.append(imported)
+        sortAndSave()
     }
 
     func delete(id: UUID) {
         profiles.removeAll { $0.id == id }
+        save()
+    }
+
+    private func sortAndSave() {
+        profiles.sort { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         save()
     }
 
@@ -55,63 +143,258 @@ enum ProfilePalette {
     static func color(_ index: Int) -> Color { colors[index.modulo(colors.count)] }
 }
 
+enum ProfileAvatars {
+    static let symbols = ["person.fill", "scope", "figure.archery", "trophy.fill", "star.fill", "flame.fill", "bolt.fill", "crown.fill"]
+}
+
 private extension Int {
     func modulo(_ divisor: Int) -> Int { ((self % divisor) + divisor) % divisor }
+}
+
+struct ProfileAvatarView: View {
+    let profile: PlayerProfile
+    var size: CGFloat = 48
+
+    var body: some View {
+        Group {
+            if let data = profile.photoData, let image = platformImage(data: data) {
+                image.resizable().scaledToFill()
+            } else {
+                ZStack {
+                    ProfilePalette.color(profile.colorIndex)
+                    Image(systemName: profile.avatarSymbol ?? "person.fill")
+                        .resizable().scaledToFit().padding(size * 0.24).foregroundStyle(.white)
+                }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(Circle())
+        .overlay(Circle().stroke(.white.opacity(0.35), lineWidth: 1))
+        .accessibilityHidden(true)
+    }
+
+    private func platformImage(data: Data) -> Image? {
+        #if canImport(UIKit)
+        guard let value = UIImage(data: data) else { return nil }
+        return Image(uiImage: value)
+        #elseif canImport(AppKit)
+        guard let value = NSImage(data: data) else { return nil }
+        return Image(nsImage: value)
+        #else
+        return nil
+        #endif
+    }
+}
+
+private enum ProfileImageProcessor {
+    static func thumbnail(from data: Data) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 256
+              ] as CFDictionary),
+              let output = CFDataCreateMutable(nil, 0),
+              let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.68] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return output as Data
+    }
 }
 
 struct PlayerProfilesView: View {
     @ObservedObject private var store = PlayerProfileStore.shared
     @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var colorIndex = 0
+    @State private var editorProfile: PlayerProfile?
+    @State private var showNewProfile = false
+    @State private var exportProfile: PlayerProfile?
+    @State private var statisticsProfile: PlayerProfile?
+    @State private var importing = false
+    @State private var importError: String?
 
     var body: some View {
         NavigationStack {
             List {
-                Section("NOVI PROFIL") {
-                    TextField("Ime igrača", text: $name)
-                    HStack {
-                        ForEach(ProfilePalette.colors.indices, id: \.self) { index in
-                            Button {
-                                colorIndex = index
-                            } label: {
-                                Circle()
-                                    .fill(ProfilePalette.color(index))
-                                    .frame(width: 25, height: 25)
-                                    .overlay(Circle().stroke(.white, lineWidth: colorIndex == index ? 3 : 0))
+                if store.profiles.isEmpty {
+                    ContentUnavailableView("Nema profila", systemImage: "person.crop.circle.badge.plus", description: Text("Napravi profil sa avatarom ili fotografijom."))
+                } else {
+                    Section("IGRAČI") {
+                        ForEach(store.profiles) { profile in
+                            HStack(spacing: 12) {
+                                ProfileAvatarView(profile: profile, size: 50)
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(profile.name).font(.headline)
+                                    let summary = MatchHistoryStore.shared.statisticsSummary(for: profile)
+                                    Text(summary.matches == 0 ? "Još nema odigranih mečeva" : "\(summary.matches) mečeva · \(summary.wins) pobeda · AVG \(summary.average, specifier: "%.1f")")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Menu {
+                                    Button("Statistika", systemImage: "chart.xyaxis.line") { statisticsProfile = profile }
+                                    Button("Uredi", systemImage: "pencil") { editorProfile = profile }
+                                    Button("Pregled i izvoz", systemImage: "square.and.arrow.up") { exportProfile = profile }
+                                    Divider()
+                                    Button("Obriši", systemImage: "trash", role: .destructive) { store.delete(id: profile.id) }
+                                } label: {
+                                    Image(systemName: "ellipsis.circle").font(.title3)
+                                }
                             }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    Button("Dodaj profil", systemImage: "person.badge.plus") {
-                        store.add(name: name, colorIndex: colorIndex)
-                        name = ""
-                        colorIndex = (colorIndex + 1) % ProfilePalette.colors.count
-                    }
-                    .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-
-                Section("IGRAČI") {
-                    if store.profiles.isEmpty {
-                        Text("Još nema sačuvanih profila.").foregroundStyle(.secondary)
-                    }
-                    ForEach(store.profiles) { profile in
-                        HStack {
-                            Circle().fill(ProfilePalette.color(profile.colorIndex)).frame(width: 14, height: 14)
-                            Text(profile.name)
-                            Spacer()
-                        }
-                        .swipeActions {
-                            Button("Obriši", systemImage: "trash", role: .destructive) {
-                                store.delete(id: profile.id)
-                            }
+                            .contentShape(Rectangle())
+                            .onTapGesture { statisticsProfile = profile }
                         }
                     }
                 }
             }
             .navigationTitle("Profili igrača")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Gotovo") { dismiss() } }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button("Uvezi", systemImage: "square.and.arrow.down") { importing = true }
+                    Button("Novi profil", systemImage: "plus") { showNewProfile = true }
+                }
+            }
+        }
+        .frame(idealWidth: 680, idealHeight: 650)
+        .sheet(isPresented: $showNewProfile) { ProfileEditorView().frame(idealWidth: 680, idealHeight: 650) }
+        .sheet(item: $editorProfile) { ProfileEditorView(profile: $0).frame(idealWidth: 680, idealHeight: 650) }
+        .sheet(item: $exportProfile) { ProfileExportPreview(profile: $0).frame(idealWidth: 680, idealHeight: 650) }
+        .sheet(item: $statisticsProfile) { PlayerStatisticsView(profile: $0) }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.dartPlayerProfile]) { result in
+            do {
+                let url = try result.get()
+                let accessing = url.startAccessingSecurityScopedResource()
+                defer { if accessing { url.stopAccessingSecurityScopedResource() } }
+                let data = try Data(contentsOf: url)
+                let decoder = JSONDecoder()
+                decoder.dateDecodingStrategy = .iso8601
+                let file = try decoder.decode(PlayerProfileFile.self, from: data)
+                store.importProfile(file.profile)
+            } catch { importError = "Profil nije moguće uvesti: \(error.localizedDescription)" }
+        }
+        .alert("Uvoz profila", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
+            Button("U redu") { importError = nil }
+        } message: { Text(importError ?? "") }
+    }
+}
+
+private struct ProfileEditorView: View {
+    @Environment(\.dismiss) private var dismiss
+    private let profile: PlayerProfile?
+    @State private var name: String
+    @State private var colorIndex: Int
+    @State private var avatarSymbol: String
+    @State private var photoData: Data?
+    @State private var photoItem: PhotosPickerItem?
+
+    init(profile: PlayerProfile? = nil) {
+        self.profile = profile
+        _name = State(initialValue: profile?.name ?? "")
+        _colorIndex = State(initialValue: profile?.colorIndex ?? 0)
+        _avatarSymbol = State(initialValue: profile?.avatarSymbol ?? "person.fill")
+        _photoData = State(initialValue: profile?.photoData)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("PREGLED") {
+                    HStack { Spacer(); ProfileAvatarView(profile: previewProfile, size: 110); Spacer() }
+                        .listRowBackground(Color.clear)
+                }
+                Section("OSNOVNO") {
+                    TextField("Ime igrača", text: $name)
+                    HStack {
+                        ForEach(ProfilePalette.colors.indices, id: \.self) { index in
+                            Button { colorIndex = index } label: {
+                                Circle().fill(ProfilePalette.color(index)).frame(width: 26, height: 26)
+                                    .overlay(Circle().stroke(.white, lineWidth: colorIndex == index ? 3 : 0))
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                }
+                Section("AVATAR ILI FOTOGRAFIJA") {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack {
+                            ForEach(ProfileAvatars.symbols, id: \.self) { symbol in
+                                Button {
+                                    avatarSymbol = symbol
+                                    photoData = nil
+                                } label: {
+                                    Image(systemName: symbol).frame(width: 38, height: 38)
+                                        .background(ProfilePalette.color(colorIndex).opacity(0.85), in: Circle())
+                                        .overlay(Circle().stroke(.white, lineWidth: photoData == nil && avatarSymbol == symbol ? 3 : 0))
+                                }.buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    PhotosPicker(selection: $photoItem, matching: .images) {
+                        Label(photoData == nil ? "Izaberi fotografiju" : "Promeni fotografiju", systemImage: "photo")
+                    }
+                    if photoData != nil {
+                        Button("Ukloni fotografiju", systemImage: "xmark.circle", role: .destructive) { photoData = nil }
+                    }
+                }
+            }
+            .navigationTitle(profile == nil ? "Novi profil" : "Uredi profil")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Otkaži") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Sačuvaj") {
+                        if let profile {
+                            PlayerProfileStore.shared.update(profile, name: name, colorIndex: colorIndex, avatarSymbol: avatarSymbol, photoData: photoData)
+                        } else {
+                            PlayerProfileStore.shared.add(name: name, colorIndex: colorIndex, avatarSymbol: avatarSymbol, photoData: photoData)
+                        }
+                        dismiss()
+                    }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+            .onChange(of: photoItem) { _, item in
+                Task {
+                    guard let data = try? await item?.loadTransferable(type: Data.self) else { return }
+                    photoData = ProfileImageProcessor.thumbnail(from: data)
+                }
+            }
+        }
+    }
+
+    private var previewProfile: PlayerProfile {
+        PlayerProfile(id: profile?.id ?? UUID(), name: name, colorIndex: colorIndex, createdAt: profile?.createdAt ?? Date(), avatarSymbol: avatarSymbol, photoData: photoData)
+    }
+}
+
+private struct ProfileExportPreview: View {
+    @Environment(\.dismiss) private var dismiss
+    let profile: PlayerProfile
+    @State private var saving = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 22) {
+                Text("PREGLED SADRŽAJA").font(.caption.bold()).foregroundStyle(.secondary)
+                ProfileAvatarView(profile: profile, size: 128)
+                Text(profile.name).font(.largeTitle.bold())
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("Ime, avatar i izabrana boja", systemImage: "person.text.rectangle")
+                    Label(profile.photoData == nil ? "Bez lične fotografije" : "Fotografija je uključena", systemImage: "photo")
+                    Label("Fajl može da se uveze u Dart Counter", systemImage: "arrow.down.doc")
+                }
+                .padding().frame(maxWidth: 430, alignment: .leading)
+                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 16))
+                HStack {
+                    ShareLink(item: PlayerProfileExport(profile: profile), preview: SharePreview("Profil: \(profile.name)")) {
+                        Label("Podeli", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+                    }.buttonStyle(.borderedProminent)
+                    Button { saving = true } label: {
+                        Label("Sačuvaj fajl", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
+                    }.buttonStyle(.bordered)
+                }.controlSize(.large)
+                Spacer()
+            }
+            .padding(24)
+            .navigationTitle("Izvoz profila")
             .toolbar { Button("Gotovo") { dismiss() } }
         }
-        .frame(idealWidth: 620, idealHeight: 600)
+        .fileExporter(isPresented: $saving, document: PlayerProfileDocument(profile: profile), contentType: .dartPlayerProfile, defaultFilename: "\(profile.name).dartprofile") { _ in }
     }
 }

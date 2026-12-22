@@ -255,3 +255,265 @@ private struct CheckoutPracticeView: View {
         return options.randomElement() ?? 40
     }
 }
+
+// MARK: - Party games
+
+struct PartyGamesView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var mode: Int
+
+    init(initialMode: Int = 0) {
+        _mode = State(initialValue: min(2, max(0, initialMode)))
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                Picker("Režim", selection: $mode) {
+                    Text("Highscore").tag(0)
+                    Text("Shanghai").tag(1)
+                    Text("Killer").tag(2)
+                }
+                .pickerStyle(.segmented)
+                .padding()
+
+                Group {
+                    switch mode {
+                    case 0: HighscoreModeView()
+                    case 1: ShanghaiModeView()
+                    default: KillerModeView()
+                    }
+                }
+                .id(mode)
+            }
+            .navigationTitle(["Highscore", "Shanghai", "Killer"][mode])
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Gotovo") { dismiss() } } }
+        }
+        .onAppear { IdleTimerManager.shared.setGameActive(true) }
+        .onDisappear { IdleTimerManager.shared.setGameActive(false) }
+    }
+}
+
+private struct PartySetup: View {
+    let title: String
+    let start: ([String]) -> Void
+    @State private var count = 2
+    @State private var names = ["Igrač 1", "Igrač 2", "Igrač 3", "Igrač 4"]
+
+    var body: some View {
+        Form {
+            Section("BROJ IGRAČA") {
+                Picker("Igrači", selection: $count) {
+                    ForEach(2...4, id: \.self) { Text("\($0)").tag($0) }
+                }
+                .pickerStyle(.segmented)
+            }
+            Section("IMENA") {
+                ForEach(0..<count, id: \.self) { index in
+                    TextField("Igrač \(index + 1)", text: $names[index])
+                }
+            }
+            Button("Započni \(title)", systemImage: "play.fill") {
+                start(names.prefix(count).enumerated().map { index, name in
+                    let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    return clean.isEmpty ? "Igrač \(index + 1)" : clean
+                })
+            }
+            .buttonStyle(.borderedProminent)
+            .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+@MainActor
+private final class HighscoreStore: ObservableObject {
+    let names: [String]
+    let rounds: Int
+    @Published var scores: [Int]
+    @Published var active = 0
+    @Published var round = 1
+    @Published var value = 60.0
+    @Published var finished = false
+
+    init(names: [String], rounds: Int = 10) {
+        self.names = names; self.rounds = rounds
+        scores = Array(repeating: 0, count: names.count)
+    }
+
+    func submit() {
+        guard !finished else { return }
+        scores[active] += Int(value)
+        FeedbackManager.shared.play(.tap)
+        if active == names.count - 1 {
+            if round == rounds { finished = true; FeedbackManager.shared.play(.success) }
+            else { round += 1; active = 0 }
+        } else { active += 1 }
+        value = 60
+    }
+}
+
+private struct HighscoreModeView: View {
+    @State private var store: HighscoreStore?
+    var body: some View {
+        if let store { HighscoreGame(store: store) { self.store = nil } }
+        else { PartySetup(title: "Highscore") { store = HighscoreStore(names: $0) } }
+    }
+}
+
+private struct HighscoreGame: View {
+    @ObservedObject var store: HighscoreStore
+    let reset: () -> Void
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                Text("RUNDA \(store.round) / \(store.rounds)").font(.caption.bold()).foregroundStyle(.secondary)
+                scoreCards(names: store.names, scores: store.scores, active: store.active)
+                Text("\(Int(store.value))").font(.system(size: 72, weight: .black, design: .rounded))
+                Slider(value: $store.value, in: 0...180, step: 1).tint(DartPalette.red)
+                Stepper("Rezultat runde: \(Int(store.value))", value: $store.value, in: 0...180, step: 1)
+                Button("Potvrdi rundu") { store.submit() }.buttonStyle(.borderedProminent).controlSize(.large)
+                Button("Nova igra", action: reset).buttonStyle(.bordered)
+            }.padding()
+        }
+        .alert("Pobednik: \(winner(store.names, store.scores))", isPresented: $store.finished) { Button("Nova igra", action: reset) }
+    }
+}
+
+@MainActor
+private final class ShanghaiStore: ObservableObject {
+    let names: [String]
+    @Published var scores: [Int]
+    @Published var active = 0
+    @Published var target = 1
+    @Published var darts = 0
+    @Published var hits: Set<Int> = []
+    @Published var winnerIndex: Int?
+    init(names: [String]) { self.names = names; scores = Array(repeating: 0, count: names.count) }
+    func hit(_ multiplier: Int) {
+        guard winnerIndex == nil else { return }
+        if multiplier > 0 { scores[active] += target * multiplier; hits.insert(multiplier) }
+        darts += 1
+        if darts == 3 {
+            if hits == Set([1, 2, 3]) { winnerIndex = active; FeedbackManager.shared.play(.success); return }
+            hits = []; darts = 0
+            if active == names.count - 1 {
+                active = 0
+                if target == 20 { winnerIndex = scores.indices.max(by: { scores[$0] < scores[$1] }); FeedbackManager.shared.play(.success) }
+                else { target += 1 }
+            } else { active += 1 }
+        }
+    }
+}
+
+private struct ShanghaiModeView: View {
+    @State private var store: ShanghaiStore?
+    var body: some View {
+        if let store { ShanghaiGame(store: store) { self.store = nil } }
+        else { PartySetup(title: "Shanghai") { store = ShanghaiStore(names: $0) } }
+    }
+}
+
+private struct ShanghaiGame: View {
+    @ObservedObject var store: ShanghaiStore
+    let reset: () -> Void
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 18) {
+                Text("CILJ").font(.caption.bold()).foregroundStyle(.secondary)
+                Text("\(store.target)").font(.system(size: 88, weight: .black, design: .rounded))
+                scoreCards(names: store.names, scores: store.scores, active: store.active)
+                Text("Strelica \(store.darts + 1) od 3").foregroundStyle(.secondary)
+                HStack {
+                    Button("Miss") { store.hit(0) }
+                    Button("Single") { store.hit(1) }
+                    Button("Double") { store.hit(2) }
+                    Button("Triple") { store.hit(3) }
+                }.buttonStyle(.borderedProminent)
+                Text("Shanghai = Single + Double + Triple u istoj rundi").font(.caption).foregroundStyle(.secondary)
+                Button("Nova igra", action: reset).buttonStyle(.bordered)
+            }.padding()
+        }
+        .alert("Pobednik: \(store.winnerIndex.map { store.names[$0] } ?? "")", isPresented: Binding(get: { store.winnerIndex != nil }, set: { _ in })) { Button("Nova igra", action: reset) }
+    }
+}
+
+@MainActor
+private final class KillerStore: ObservableObject {
+    let names: [String]
+    let numbers: [Int]
+    @Published var lives: [Int]
+    @Published var marks: [Int]
+    @Published var active = 0
+    @Published var darts = 0
+    @Published var multiplier = 1
+    @Published var winnerIndex: Int?
+    init(names: [String]) {
+        self.names = names; numbers = Array(1...names.count)
+        lives = Array(repeating: 3, count: names.count); marks = Array(repeating: 0, count: names.count)
+    }
+    func hit(player target: Int?) {
+        guard winnerIndex == nil else { return }
+        if let target, lives[target] > 0 {
+            if marks[active] < 3, target == active { marks[active] = min(3, marks[active] + multiplier) }
+            else if marks[active] == 3, target != active { lives[target] = max(0, lives[target] - multiplier) }
+        }
+        darts += 1
+        let alive = lives.indices.filter { lives[$0] > 0 }
+        if alive.count == 1 { winnerIndex = alive[0]; FeedbackManager.shared.play(.success); return }
+        if darts == 3 {
+            darts = 0
+            repeat { active = (active + 1) % names.count } while lives[active] == 0
+        }
+    }
+}
+
+private struct KillerModeView: View {
+    @State private var store: KillerStore?
+    var body: some View {
+        if let store { KillerGame(store: store) { self.store = nil } }
+        else { PartySetup(title: "Killer") { store = KillerStore(names: $0) } }
+    }
+}
+
+private struct KillerGame: View {
+    @ObservedObject var store: KillerStore
+    let reset: () -> Void
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 16) {
+                Picker("Množilac", selection: $store.multiplier) {
+                    Text("Single").tag(1); Text("Double").tag(2); Text("Triple").tag(3)
+                }.pickerStyle(.segmented)
+                ForEach(store.names.indices, id: \.self) { index in
+                    Button { store.hit(player: index) } label: {
+                        HStack {
+                            Text("\(store.numbers[index])").font(.title.bold()).frame(width: 42)
+                            VStack(alignment: .leading) {
+                                Text(store.names[index]).font(.headline)
+                                Text(store.marks[index] == 3 ? "KILLER" : "Oznake: \(store.marks[index])/3").font(.caption).foregroundStyle(store.marks[index] == 3 ? DartPalette.red : .secondary)
+                            }
+                            Spacer(); Text(String(repeating: "♥", count: store.lives[index])).foregroundStyle(DartPalette.red)
+                        }.padding().background(index == store.active ? DartPalette.red.opacity(0.13) : .gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                    }.buttonStyle(.plain).disabled(store.lives[index] == 0)
+                }
+                Button("Miss") { store.hit(player: nil) }.buttonStyle(.bordered)
+                Text("Strelica \(store.darts + 1) od 3").foregroundStyle(.secondary)
+                Button("Nova igra", action: reset).buttonStyle(.bordered)
+            }.padding()
+        }
+        .alert("Pobednik: \(store.winnerIndex.map { store.names[$0] } ?? "")", isPresented: Binding(get: { store.winnerIndex != nil }, set: { _ in })) { Button("Nova igra", action: reset) }
+    }
+}
+
+@ViewBuilder
+private func scoreCards(names: [String], scores: [Int], active: Int) -> some View {
+    ForEach(names.indices, id: \.self) { index in
+        HStack { Text(names[index]).fontWeight(index == active ? .bold : .regular); Spacer(); Text("\(scores[index])").font(.title2.bold()).monospacedDigit() }
+            .padding().background(index == active ? DartPalette.red.opacity(0.13) : .gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+private func winner(_ names: [String], _ scores: [Int]) -> String {
+    guard let index = scores.indices.max(by: { scores[$0] < scores[$1] }) else { return "—" }
+    return names[index]
+}

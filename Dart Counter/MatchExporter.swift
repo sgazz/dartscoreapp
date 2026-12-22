@@ -55,6 +55,11 @@ enum MatchExporter {
 
     static func csv(for match: MatchRecord) throws -> URL {
         let url = temporaryURL(match: match, extension: "csv")
+        try csvText(for: match).write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+
+    static func csvText(for match: MatchRecord) -> String {
         let header = "Igrač,Status,Setovi,Legovi,Prosek,First 9,Checkout %,Najbolja runda,100+,140+,180,Najveći checkout,Bačene strelice"
         let rows = match.players.map { player in
             [
@@ -65,8 +70,7 @@ enum MatchExporter {
                 "\(player.maximums ?? 0)", "\(player.highestCheckout ?? 0)", "\(player.dartsThrown)"
             ].joined(separator: ",")
         }
-        try ([header] + rows).joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
-        return url
+        return ([header] + rows).joined(separator: "\n")
     }
 
     static func image(for match: MatchRecord) throws -> URL {
@@ -94,6 +98,124 @@ enum MatchExporter {
 
     private static func csvField(_ value: String) -> String { "\"\(value.replacingOccurrences(of: "\"", with: "\"\""))\"" }
     enum ExportError: Error { case creationFailed }
+}
+
+enum MatchExportKind: String, Identifiable {
+    case text = "Tekst rezultata"
+    case pdf = "PDF zapisnik"
+    case csv = "CSV statistika"
+    case image = "Kartica kao slika"
+
+    var id: String { rawValue }
+    var contentType: UTType {
+        switch self {
+        case .text: .plainText
+        case .pdf: .pdf
+        case .csv: .commaSeparatedText
+        case .image: .png
+        }
+    }
+    var fileExtension: String {
+        switch self { case .text: "txt"; case .pdf: "pdf"; case .csv: "csv"; case .image: "png" }
+    }
+}
+
+struct ExportDataDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.plainText, .pdf, .commaSeparatedText, .png] }
+    let data: Data
+
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
+
+struct MatchExportPreviewView: View {
+    @Environment(\.dismiss) private var dismiss
+    let match: MatchRecord
+    let kind: MatchExportKind
+    @State private var document: ExportDataDocument?
+    @State private var saving = false
+    @State private var errorMessage: String?
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 16) {
+                Text("PREGLED SADRŽAJA").font(.caption.bold()).foregroundStyle(.secondary)
+                preview
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                HStack {
+                    shareButton
+                        .buttonStyle(.borderedProminent)
+                        .frame(maxWidth: .infinity)
+                    Button { prepareDownload() } label: {
+                        Label("Sačuvaj fajl", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
+                    }.buttonStyle(.bordered)
+                }.controlSize(.large)
+            }
+            .padding(20)
+            .navigationTitle(kind.rawValue)
+            .toolbar { Button("Gotovo") { dismiss() } }
+        }
+        .frame(idealWidth: 760, idealHeight: 720)
+        .fileExporter(isPresented: $saving, document: document, contentType: kind.contentType, defaultFilename: defaultFilename) { _ in
+            document = nil
+        }
+        .alert("Izvoz nije uspeo", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+            Button("U redu") { errorMessage = nil }
+        } message: { Text(errorMessage ?? "") }
+    }
+
+    @ViewBuilder private var preview: some View {
+        switch kind {
+        case .text:
+            ScrollView { Text(match.shareText).font(.body.monospaced()).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding() }
+                .background(.thinMaterial)
+        case .csv:
+            ScrollView([.horizontal, .vertical]) { Text(MatchExporter.csvText(for: match)).font(.caption.monospaced()).textSelection(.enabled).padding() }
+                .background(.thinMaterial)
+        case .pdf:
+            ScrollView { MatchPDFView(match: match).frame(width: 476, height: 674).shadow(radius: 8).padding() }
+                .background(Color.gray.opacity(0.25))
+        case .image:
+            MatchShareCard(match: match).aspectRatio(1200 / 630, contentMode: .fit)
+        }
+    }
+
+    @ViewBuilder private var shareButton: some View {
+        switch kind {
+        case .text:
+            ShareLink(item: match.shareText, subject: Text("Dart rezultat")) { shareLabel }
+        case .pdf:
+            ShareLink(item: PDFMatchExport(match: match), preview: SharePreview("Dart zapisnik")) { shareLabel }
+        case .csv:
+            ShareLink(item: CSVMatchExport(match: match), preview: SharePreview("Dart statistika")) { shareLabel }
+        case .image:
+            ShareLink(item: ImageMatchExport(match: match), preview: SharePreview("Dart rezultat")) { shareLabel }
+        }
+    }
+
+    private var shareLabel: some View {
+        Label("Podeli", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity)
+    }
+
+    private var defaultFilename: String {
+        "Dart-Counter-\(match.id.uuidString.prefix(6)).\(kind.fileExtension)"
+    }
+
+    private func prepareDownload() {
+        do {
+            let data: Data
+            switch kind {
+            case .text: data = Data(match.shareText.utf8)
+            case .csv: data = Data(MatchExporter.csvText(for: match).utf8)
+            case .pdf: data = try Data(contentsOf: MatchExporter.pdf(for: match))
+            case .image: data = try Data(contentsOf: MatchExporter.image(for: match))
+            }
+            document = ExportDataDocument(data: data)
+            saving = true
+        } catch { errorMessage = error.localizedDescription }
+    }
 }
 
 private struct MatchPDFView: View {

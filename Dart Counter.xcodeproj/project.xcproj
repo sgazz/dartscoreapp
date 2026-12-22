@@ -18,7 +18,7 @@
       "name": "Products",
       "children": [
         { "path": "<PRODUCTS>/Dart Counter.app", "id": "CFD3742830D97FD2006BC8C5", "type": "wrapper.application", "index": false },
-        { "path": "<PRODUCTS>/Dart Counter Watch.app", "id": "A7D4C82F30D97FD2006BC8C5", "type": "wrapper.application", "index": false },
+        { "path": "<PRODUCTS>/Dart Counter Watch.app", "id": "A7D4C82F30D97FD2006BC8C5", "type": "wrapper.application", "index": false, "target-membership": [ { "build-phase": "Dart Counter/copy/Embed Watch Content", "platforms": [ "ios" ], "header-preservation": "remove-on-copy" } ] },
       ],
     },
   ],
@@ -28,10 +28,19 @@
       "id": "CFD3742730D97FD2006BC8C5",
       "product": "Products/Dart Counter.app",
       "product-type": "application",
+      "dependencies": [
+        { "target": "Dart Counter Watch", "platforms": [ "ios" ] },
+      ],
       "build-phases": [
         "compile-sources",
         "frameworks",
         "resources",
+        {
+          "kind": "copy",
+          "name": "Embed Watch Content",
+          "bundle-base-path": "root",
+          "relative-path": "Watch",
+        },
       ],
       "build-settings": {
         "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
@@ -75,8 +84,7 @@
         "TARGETED_DEVICE_FAMILY": "1,2,7",
         "XROS_DEPLOYMENT_TARGET": "2.6",
       },
-    },
-    {
+    }, {
       "name": "Dart Counter Watch",
       "id": "A7D4C82E30D97FD2006BC8C5",
       "product": "Products/Dart Counter Watch.app",
@@ -97,7 +105,10 @@
         "INFOPLIST_KEY_CFBundleDisplayName": "Dart Counter",
         "INFOPLIST_KEY_WKCompanionAppBundleIdentifier": "Gazza.Dart-Counter",
         "INFOPLIST_KEY_WKRunsIndependentlyOfCompanionApp": "YES",
-        "LD_RUNPATH_SEARCH_PATHS": "$(inherited) @executable_path/Frameworks",
+        "LD_RUNPATH_SEARCH_PATHS": [
+          "$(inherited)",
+          "@executable_path/Frameworks",
+        ],
         "MARKETING_VERSION": "1.0",
         "PRODUCT_BUNDLE_IDENTIFIER": "Gazza.Dart-Counter.watchkitapp",
         "PRODUCT_NAME": "$(TARGET_NAME)",

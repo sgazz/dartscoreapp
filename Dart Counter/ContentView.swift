@@ -47,6 +47,12 @@ struct ContentView: View {
             }
         }
         .onAppear { WatchBridge.applyPendingVisit(to: game) }
+        #if os(iOS)
+        .onReceive(NotificationCenter.default.publisher(for: .dartWatchVisitReceived)) { notification in
+            guard let data = notification.object as? Data else { return }
+            WatchBridge.applyReceivedData(data, to: game)
+        }
+        #endif
     }
 }
 
@@ -62,6 +68,8 @@ private struct SetupView: View {
     @State private var showProfiles = false
     @State private var showCricket = false
     @State private var showTraining = false
+    @State private var showPartyGames = false
+    @State private var partyGameMode = 0
     @State private var showCup = false
     @ObservedObject private var profiles = PlayerProfileStore.shared
 
@@ -106,6 +114,15 @@ private struct SetupView: View {
                         }
                         Button { showTraining = true } label: {
                             homeModeLabel("Trening", systemImage: "figure.archery")
+                        }
+                        Button { partyGameMode = 0; showPartyGames = true } label: {
+                            homeModeLabel("Highscore", systemImage: "chart.bar.fill")
+                        }
+                        Button { partyGameMode = 1; showPartyGames = true } label: {
+                            homeModeLabel("Shanghai", systemImage: "star.circle.fill")
+                        }
+                        Button { partyGameMode = 2; showPartyGames = true } label: {
+                            homeModeLabel("Killer", systemImage: "bolt.circle.fill")
                         }
                     }
                     .buttonStyle(.borderedProminent)
@@ -220,6 +237,7 @@ private struct SetupView: View {
         .sheet(isPresented: $showProfiles) { PlayerProfilesView().appSheetSizing() }
         .sheet(isPresented: $showCricket) { CricketSetupView().appSheetSizing() }
         .sheet(isPresented: $showTraining) { TrainingHubView().appSheetSizing() }
+        .sheet(isPresented: $showPartyGames) { PartyGamesView(initialMode: partyGameMode).appSheetSizing() }
         .sheet(isPresented: $showCup) { CupRootView().appSheetSizing() }
     }
 
@@ -330,6 +348,7 @@ private struct CareerStatsRow: View {
 
 private struct MatchHistoryRow: View {
     let match: MatchRecord
+    @State private var exportKind: MatchExportKind?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -348,16 +367,16 @@ private struct MatchHistoryRow: View {
                 VStack(alignment: .trailing, spacing: 6) {
                     Text(match.playedAt, format: .dateTime.day().month().hour().minute())
                         .font(.caption).foregroundStyle(.secondary)
-                    ShareLink(item: match.shareText, subject: Text("Dart rezultat")) {
+                    Button { exportKind = .text } label: {
                         Label("Podeli", systemImage: "square.and.arrow.up")
                             .labelStyle(.iconOnly)
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Podeli rezultat")
                     Menu("Izvoz", systemImage: "square.and.arrow.down") {
-                        ShareLink("PDF zapisnik", item: PDFMatchExport(match: match), preview: SharePreview("Dart zapisnik"))
-                        ShareLink("CSV statistika", item: CSVMatchExport(match: match), preview: SharePreview("Dart statistika"))
-                        ShareLink("Kartica kao slika", item: ImageMatchExport(match: match), preview: SharePreview("Dart rezultat"))
+                        Button("PDF zapisnik", systemImage: "doc.richtext") { exportKind = .pdf }
+                        Button("CSV statistika", systemImage: "tablecells") { exportKind = .csv }
+                        Button("Kartica kao slika", systemImage: "photo") { exportKind = .image }
                     }
                     .labelStyle(.iconOnly)
                     .menuStyle(.borderlessButton)
@@ -383,6 +402,9 @@ private struct MatchHistoryRow: View {
             }
         }
         .padding(.vertical, 6)
+        .sheet(item: $exportKind) { kind in
+            MatchExportPreviewView(match: match, kind: kind)
+        }
     }
 }
 
@@ -390,6 +412,14 @@ struct GameView: View {
     private enum InputMode: String, CaseIterable, Identifiable {
         case darts = "Strelice"
         case visit = "Zbir runde"
+        case remaining = "Preostalo"
+        case board = "Meta"
+        var id: String { rawValue }
+    }
+
+    private enum CheckoutDisplay: String, CaseIterable, Identifiable {
+        case text = "Tekst"
+        case board = "Meta"
         var id: String { rawValue }
     }
 
@@ -401,6 +431,8 @@ struct GameView: View {
     @State private var quickDarts = 3
     @State private var quickFinishedOnDouble = false
     @State private var quickError: String?
+    @State private var remainingScore = ""
+    @State private var checkoutDisplay: CheckoutDisplay = .text
 
     var body: some View {
         ZStack {
@@ -511,13 +543,24 @@ struct GameView: View {
             .background(.black.opacity(0.22), in: RoundedRectangle(cornerRadius: 16))
 
             if let hint = store.checkoutHint {
-                HStack {
-                    Image(systemName: "lightbulb.fill").foregroundStyle(DartPalette.cream)
-                    VStack(alignment: .leading, spacing: 2) {
+                VStack(spacing: 12) {
+                    HStack {
+                        Image(systemName: "lightbulb.fill").foregroundStyle(DartPalette.cream)
                         Text("CHECKOUT").font(.caption2.bold()).foregroundStyle(.secondary)
-                        Text(hint).font(.headline)
+                        Spacer()
+                        Picker("Prikaz checkouta", selection: $checkoutDisplay) {
+                            ForEach(CheckoutDisplay.allCases) { Text($0.rawValue).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(maxWidth: 190)
                     }
-                    Spacer()
+                    if checkoutDisplay == .text {
+                        Text(hint)
+                            .font(.headline.monospacedDigit())
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        CheckoutDartboardView(hint: hint)
+                    }
                 }
                 .padding(14)
                 .background(DartPalette.cream.opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
@@ -537,8 +580,12 @@ struct GameView: View {
 
             if inputMode == .darts {
                 dartInput
-            } else {
+            } else if inputMode == .visit {
                 quickVisitInput
+            } else if inputMode == .remaining {
+                remainingInput
+            } else {
+                DartboardInputView(store: store)
             }
         }
         .padding(18)
@@ -625,6 +672,65 @@ struct GameView: View {
         }
     }
 
+    private var remainingInput: some View {
+        VStack(spacing: 12) {
+            Text(remainingScore.isEmpty ? "—" : remainingScore)
+                .font(.system(size: 52, weight: .black, design: .rounded))
+                .monospacedDigit()
+                .frame(maxWidth: .infinity, minHeight: 64)
+
+            Text("Trenutno: \(store.activePlayer.score)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            Picker("Broj strelica", selection: $quickDarts) {
+                Text("1 strelica").tag(1)
+                Text("2 strelice").tag(2)
+                Text("3 strelice").tag(3)
+            }
+            .pickerStyle(.segmented)
+
+            if store.doubleOut && Int(remainingScore) == 0 {
+                Toggle("Završeno double-om", isOn: $quickFinishedOnDouble)
+                    .tint(DartPalette.green)
+            }
+
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                ForEach(1...9, id: \.self) { digit in
+                    DartButton(title: "\(digit)", accent: DartPalette.offWhite) { appendRemainingDigit(digit) }
+                }
+                DartButton(title: "C", accent: DartPalette.red) { remainingScore = ""; quickError = nil }
+                DartButton(title: "0", accent: DartPalette.offWhite) { appendRemainingDigit(0) }
+                DartButton(title: "⌫", accent: .gray) {
+                    if !remainingScore.isEmpty { remainingScore.removeLast() }
+                    quickError = nil
+                }
+            }
+
+            if let quickError { Text(quickError).font(.caption).foregroundStyle(DartPalette.red) }
+
+            Button {
+                guard let remaining = Int(remainingScore) else {
+                    quickError = "Unesi preostali rezultat."
+                    return
+                }
+                quickError = store.enterRemaining(remaining, dartsUsed: quickDarts, finishedOnDouble: quickFinishedOnDouble)
+                if quickError == nil {
+                    remainingScore = ""
+                    quickDarts = 3
+                    quickFinishedOnDouble = false
+                }
+            } label: {
+                Text("Potvrdi preostali rezultat")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 11)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(DartPalette.green)
+        }
+    }
+
     private func appendDigit(_ digit: Int) {
         let candidate = quickScore + String(digit)
         guard let value = Int(candidate), value <= 180 else {
@@ -632,6 +738,16 @@ struct GameView: View {
             return
         }
         quickScore = candidate
+        quickError = nil
+    }
+
+    private func appendRemainingDigit(_ digit: Int) {
+        let candidate = remainingScore + String(digit)
+        guard let value = Int(candidate), value <= store.activePlayer.score else {
+            quickError = "Rezultat ne može biti veći od \(store.activePlayer.score)."
+            return
+        }
+        remainingScore = candidate
         quickError = nil
     }
 
@@ -702,16 +818,26 @@ private struct PlayerNameField: View {
     @Binding var text: String
     var profiles: [PlayerProfile] = []
 
+    private var selectedProfile: PlayerProfile? {
+        profiles.first { $0.name.caseInsensitiveCompare(text) == .orderedSame }
+    }
+
     var body: some View {
         HStack {
-            Image(systemName: "person.fill").foregroundStyle(number == 1 ? DartPalette.red : DartPalette.green)
+            if let selectedProfile {
+                ProfileAvatarView(profile: selectedProfile, size: 30)
+            } else {
+                Image(systemName: "person.fill").foregroundStyle(number == 1 ? DartPalette.red : DartPalette.green)
+            }
             TextField("Igrač \(number)", text: $text)
                 .textFieldStyle(.plain)
                 .font(.headline)
             if !profiles.isEmpty {
                 Menu("Izaberi profil", systemImage: "chevron.down") {
                     ForEach(profiles) { profile in
-                        Button(profile.name) { text = profile.name }
+                        Button { text = profile.name } label: {
+                            Label(profile.name, systemImage: profile.avatarSymbol ?? "person.fill")
+                        }
                     }
                 }
                 .labelStyle(.iconOnly)
@@ -760,7 +886,7 @@ private extension View {
         frame(minWidth: 700, idealWidth: 960, minHeight: 600, idealHeight: 760)
         #else
         presentationDetents([.large])
-        presentationDragIndicator(.visible)
+            .presentationDragIndicator(.visible)
         #endif
     }
 }

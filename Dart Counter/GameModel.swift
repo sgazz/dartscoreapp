@@ -4,6 +4,7 @@ import Combine
 enum GameType: Int, CaseIterable, Identifiable, Codable {
     case threeOhOne = 301
     case fiveOhOne = 501
+    case sevenOhOne = 701
 
     var id: Int { rawValue }
     var title: String { "\(rawValue)" }
@@ -154,7 +155,9 @@ final class GameStore: ObservableObject {
     var activePlayer: Player { players[activePlayerIndex] }
     var turnTotal: Int { darts.reduce(0) { $0 + $1.value } }
     var canUndo: Bool { !history.isEmpty }
-    var checkoutHint: String? { CheckoutTable.suggestion(for: activePlayer.score, doubleOut: doubleOut) }
+    var checkoutHint: String? {
+        CheckoutTable.suggestion(for: activePlayer.score, doubleOut: doubleOut, maxDarts: max(0, 3 - darts.count))
+    }
     var isMatchOver: Bool {
         guard let winnerIndex else { return false }
         return players[winnerIndex].setCount >= setsToWin
@@ -355,6 +358,14 @@ final class GameStore: ObservableObject {
         return nil
     }
 
+    func enterRemaining(_ remaining: Int, dartsUsed: Int, finishedOnDouble: Bool) -> String? {
+        guard remaining >= 0 else { return "Preostali rezultat ne može biti negativan." }
+        guard remaining <= activePlayer.score else { return "Preostali rezultat mora biti manji od trenutnog." }
+        let total = activePlayer.score - remaining
+        guard total <= 180 else { return "Jednom rundom može se skinuti najviše 180." }
+        return enterVisit(total: total, dartsUsed: dartsUsed, finishedOnDouble: finishedOnDouble)
+    }
+
     private func recordVisit(scored: Int, dartsUsed: Int? = nil) {
         let used = dartsUsed ?? darts.count
         let previousDarts = players[activePlayerIndex].dartsThrown
@@ -445,9 +456,10 @@ enum CheckoutTable {
 
     private static let finishes = makeFinishes()
 
-    static func suggestion(for score: Int, doubleOut: Bool) -> String? {
-        guard doubleOut, score <= 170, score > 1 else { return nil }
-        return finishes[score]
+    static func suggestion(for score: Int, doubleOut: Bool, maxDarts: Int = 3) -> String? {
+        guard doubleOut, score <= 170, score > 1, maxDarts > 0, let suggestion = finishes[score] else { return nil }
+        let dartCount = suggestion.components(separatedBy: " · ").count
+        return dartCount <= maxDarts ? suggestion : nil
     }
 
     private static func makeFinishes() -> [Int: String] {

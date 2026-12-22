@@ -1,9 +1,10 @@
 import Foundation
 import Combine
 import WatchKit
+@preconcurrency import WatchConnectivity
 
 private struct CloudEnvelope: Codable { let modifiedAt: Date; let data: Data }
-private enum WatchGameType: Int, Codable { case threeOhOne = 301, fiveOhOne = 501 }
+private enum WatchGameType: Int, Codable { case threeOhOne = 301, fiveOhOne = 501, sevenOhOne = 701 }
 struct WatchPlayer: Codable, Identifiable {
     let id: UUID
     let name: String
@@ -27,7 +28,7 @@ private struct WatchVisit: Codable {
 }
 
 @MainActor
-final class WatchGameStore: ObservableObject {
+final class WatchGameStore: NSObject, ObservableObject, WCSessionDelegate {
     @Published private(set) var players: [WatchPlayer] = []
     @Published private(set) var activeIndex = 0
     @Published private(set) var gameScore = 501
@@ -41,11 +42,16 @@ final class WatchGameStore: ObservableObject {
     private let activeKey = "dart-counter.active-game.v1"
     private let visitKey = "dart-counter.watch-visit.v1"
     private var observer: AnyCancellable?
+    private let session: WCSession?
 
-    init() {
+    override init() {
+        session = WCSession.isSupported() ? .default : nil
+        super.init()
         observer = NotificationCenter.default.publisher(for: NSUbiquitousKeyValueStore.didChangeExternallyNotification)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.reload() }
+        session?.delegate = self
+        session?.activate()
         _ = cloud.synchronize()
         reload()
     }
@@ -62,6 +68,14 @@ final class WatchGameStore: ObservableObject {
     }
 
     func reload() {
+        let context = session?.receivedApplicationContext ?? [:]
+        if context["activeGameRemoved"] as? Bool == true {
+            players = []
+            status = "Nema aktivne partije"
+            return
+        }
+        if let data = context["activeGameData"] as? Data,
+           apply(gameData: data) { return }
         guard let wrapped = cloud.data(forKey: activeKey),
               let envelope = try? JSONDecoder().decode(CloudEnvelope.self, from: wrapped),
               let saved = try? JSONDecoder().decode(WatchSavedGame.self, from: envelope.data),
@@ -75,6 +89,36 @@ final class WatchGameStore: ObservableObject {
         status = nil
     }
 
+    func refresh() {
+        _ = cloud.synchronize()
+        requestGame()
+        reload()
+    }
+
+    private func requestGame() {
+        guard let session, session.activationState == .activated else { return }
+        let request: [String: Any] = ["requestActiveGame": true]
+        if session.isReachable {
+            session.sendMessage(request, replyHandler: nil) { [weak session] _ in
+                session?.transferUserInfo(request)
+            }
+        } else {
+            session.transferUserInfo(request)
+        }
+    }
+
+    @discardableResult
+    private func apply(gameData: Data) -> Bool {
+        guard let saved = try? JSONDecoder().decode(WatchSavedGame.self, from: gameData),
+              saved.players.indices.contains(saved.activePlayerIndex) else { return false }
+        players = saved.players
+        activeIndex = saved.activePlayerIndex
+        gameScore = saved.gameType.rawValue
+        doubleOut = saved.doubleOut
+        status = nil
+        return true
+    }
+
     func sendVisit() {
         guard let player = activePlayer else { return }
         let total = Int(visitTotal)
@@ -82,11 +126,60 @@ final class WatchGameStore: ObservableObject {
         let visit = WatchVisit(id: UUID(), activePlayerID: player.id, total: total, dartsUsed: dartsUsed, finishedOnDouble: finishedOnDouble, createdAt: Date())
         guard let data = try? JSONEncoder().encode(visit),
               let wrapped = try? JSONEncoder().encode(CloudEnvelope(modifiedAt: Date(), data: data)) else { return }
+        let payload: [String: Any] = ["watchVisitData": data]
+        if let session, session.activationState == .activated {
+            if session.isReachable {
+                session.sendMessage(payload, replyHandler: nil) { [weak session] _ in
+                    session?.transferUserInfo(payload)
+                }
+            } else {
+                session.transferUserInfo(payload)
+            }
+        }
         cloud.set(wrapped, forKey: visitKey)
         _ = cloud.synchronize()
         status = "Poslato: \(total)"
         visitTotal = 0; dartsUsed = 3; finishedOnDouble = false
         WKInterfaceDevice.current().play(.success)
+    }
+
+    nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        guard activationState == .activated else { return }
+        let context = session.receivedApplicationContext
+        Task { @MainActor [weak self] in
+            self?.receive(context: context)
+            self?.requestGame()
+        }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        Task { @MainActor [weak self] in self?.receive(context: applicationContext) }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        Task { @MainActor [weak self] in self?.receive(context: message) }
+    }
+
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        Task { @MainActor [weak self] in self?.receive(context: userInfo) }
+    }
+
+    nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
+        guard session.isReachable else { return }
+        let context = session.receivedApplicationContext
+        Task { @MainActor [weak self] in
+            self?.receive(context: context)
+            self?.requestGame()
+        }
+    }
+
+    private func receive(context: [String: Any]) {
+        if context["activeGameRemoved"] as? Bool == true {
+            players = []
+            status = "Nema aktivne partije"
+        } else if let data = context["activeGameData"] as? Data {
+            _ = apply(gameData: data)
+        }
     }
 }
 
@@ -99,7 +192,7 @@ private enum WatchCheckoutTable {
     private static let finishes = makeFinishes()
 
     static func suggestion(for score: Int, doubleOut: Bool) -> String? {
-        if !doubleOut { return score > 0 && score <= 180 ? "(score)" : nil }
+        if !doubleOut { return score > 0 && score <= 180 ? "\(score)" : nil }
         guard score > 1, score <= 170 else { return nil }
         return finishes[score]
     }

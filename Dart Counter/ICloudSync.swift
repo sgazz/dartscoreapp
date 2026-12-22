@@ -72,7 +72,13 @@ final class ICloudSync: @unchecked Sendable {
             let local = envelope(from: UserDefaults.standard.data(forKey: key + localSuffix))
             guard local == nil || remote.modifiedAt > local!.modifiedAt else { continue }
             UserDefaults.standard.set(remoteData, forKey: key + localSuffix)
-            NotificationCenter.default.post(name: .dartICloudDataDidChange, object: nil, userInfo: ["key": key])
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(
+                    name: .dartICloudDataDidChange,
+                    object: nil,
+                    userInfo: ["key": key]
+                )
+            }
         }
     }
 }

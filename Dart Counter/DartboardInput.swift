@@ -1,0 +1,225 @@
+import SwiftUI
+
+struct DartboardHit: Equatable {
+    let segment: Int
+    let multiplier: DartMultiplier
+    let normalizedPoint: CGPoint
+
+    var score: Int {
+        guard segment != 0 else { return 0 }
+        if segment == 25 { return multiplier == .double ? 50 : 25 }
+        return segment * multiplier.rawValue
+    }
+
+    var label: String {
+        if segment == 0 { return "MISS · 0" }
+        if segment == 25 { return multiplier == .double ? "BULL · 50" : "25 · 25" }
+        let prefix = switch multiplier { case .single: "S"; case .double: "D"; case .triple: "T" }
+        return "\(prefix)\(segment) · \(score)"
+    }
+}
+
+enum DartboardGeometry {
+    static let clockwiseSegments = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5]
+
+    static func hit(at point: CGPoint, in size: CGFloat) -> DartboardHit {
+        let center = CGPoint(x: size / 2, y: size / 2)
+        let dx = point.x - center.x
+        let dy = point.y - center.y
+        let radius = hypot(dx, dy) / size
+        let normalized = CGPoint(x: point.x / size, y: point.y / size)
+
+        if radius <= 0.0245 { return DartboardHit(segment: 25, multiplier: .double, normalizedPoint: normalized) }
+        if radius <= 0.0485 { return DartboardHit(segment: 25, multiplier: .single, normalizedPoint: normalized) }
+        guard radius <= 0.383 else { return DartboardHit(segment: 0, multiplier: .single, normalizedPoint: normalized) }
+
+        var angle = atan2(dx, -dy)
+        if angle < 0 { angle += 2 * .pi }
+        let sectorAngle = 2 * Double.pi / 20
+        let index = Int((angle + sectorAngle / 2) / sectorAngle) % 20
+        let segment = clockwiseSegments[index]
+        let multiplier: DartMultiplier
+        if (0.207...0.241).contains(radius) { multiplier = .triple }
+        else if (0.350...0.383).contains(radius) { multiplier = .double }
+        else { multiplier = .single }
+        return DartboardHit(segment: segment, multiplier: multiplier, normalizedPoint: normalized)
+    }
+}
+
+struct CheckoutTarget: Hashable, Identifiable {
+    let segment: Int
+    let multiplier: DartMultiplier
+    let label: String
+    var id: String { label }
+
+    static func route(from hint: String) -> [CheckoutTarget] {
+        hint.components(separatedBy: " · ").compactMap { token in
+            if token == "Bull" { return CheckoutTarget(segment: 25, multiplier: .double, label: token) }
+            if token == "25" { return CheckoutTarget(segment: 25, multiplier: .single, label: token) }
+            guard let prefix = token.first, let segment = Int(token.dropFirst()), (1...20).contains(segment) else { return nil }
+            let multiplier: DartMultiplier
+            switch prefix {
+            case "D": multiplier = .double
+            case "T": multiplier = .triple
+            default: multiplier = .single
+            }
+            return CheckoutTarget(segment: segment, multiplier: multiplier, label: token)
+        }
+    }
+}
+
+private struct CheckoutMask: Shape {
+    let targets: [CheckoutTarget]
+
+    func path(in rect: CGRect) -> Path {
+        let size = min(rect.width, rect.height)
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        var path = Path()
+
+        for target in Set(targets) {
+            if target.segment == 25 {
+                if target.multiplier == .single {
+                    addWedge(to: &path, center: center, size: size, inner: 0.0245, outer: 0.0485, start: 0, end: 2 * .pi, steps: 64)
+                } else {
+                    let radius = size * 0.0245
+                    path.addEllipse(in: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+                }
+                continue
+            }
+
+            guard let index = DartboardGeometry.clockwiseSegments.firstIndex(of: target.segment) else { continue }
+            let centerAngle = Double(index) * (2 * .pi / 20)
+            let halfSector = Double.pi / 20
+            let ranges: [(Double, Double)]
+            switch target.multiplier {
+            case .double: ranges = [(0.350, 0.383)]
+            case .triple: ranges = [(0.207, 0.241)]
+            case .single: ranges = [(0.0485, 0.207), (0.241, 0.350)]
+            }
+            for range in ranges {
+                addWedge(to: &path, center: center, size: size, inner: range.0, outer: range.1, start: centerAngle - halfSector, end: centerAngle + halfSector)
+            }
+        }
+        return path
+    }
+
+    private func addWedge(to path: inout Path, center: CGPoint, size: CGFloat, inner: Double, outer: Double, start: Double, end: Double, steps: Int = 12) {
+        func point(radius: Double, angle: Double) -> CGPoint {
+            CGPoint(
+                x: center.x + CGFloat(sin(angle) * radius) * size,
+                y: center.y - CGFloat(cos(angle) * radius) * size
+            )
+        }
+        path.move(to: point(radius: outer, angle: start))
+        for step in 1...steps {
+            let angle = start + (end - start) * Double(step) / Double(steps)
+            path.addLine(to: point(radius: outer, angle: angle))
+        }
+        for step in stride(from: steps, through: 0, by: -1) {
+            let angle = start + (end - start) * Double(step) / Double(steps)
+            path.addLine(to: point(radius: inner, angle: angle))
+        }
+        path.closeSubpath()
+    }
+}
+
+struct CheckoutDartboardView: View {
+    let hint: String
+    private var targets: [CheckoutTarget] { CheckoutTarget.route(from: hint) }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            GeometryReader { proxy in
+                let size = min(proxy.size.width, proxy.size.height)
+                ZStack {
+                    Image("DartBoard")
+                        .resizable().interpolation(.high).scaledToFit()
+                        .saturation(0).brightness(-0.28).opacity(0.58)
+                        .frame(width: size, height: size)
+                    Image("DartBoard")
+                        .resizable().interpolation(.high).scaledToFit()
+                        .frame(width: size, height: size)
+                        .mask(CheckoutMask(targets: targets))
+                    CheckoutMask(targets: targets)
+                        .stroke(DartPalette.gold, lineWidth: max(1.5, size * 0.005))
+                        .shadow(color: DartPalette.gold.opacity(0.8), radius: 4)
+                }
+                .frame(width: size, height: size)
+                .clipShape(Circle())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Checkout meta: \(hint)")
+            }
+            .aspectRatio(1, contentMode: .fit)
+            .frame(maxHeight: 350)
+
+            HStack(spacing: 7) {
+                ForEach(Array(targets.enumerated()), id: \.offset) { index, target in
+                    HStack(spacing: 5) {
+                        Text("\(index + 1)").font(.caption2.bold()).foregroundStyle(.secondary)
+                        Text(target.label).font(.headline.monospacedDigit())
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                    .background(DartPalette.gold.opacity(0.13), in: Capsule())
+                }
+            }
+        }
+    }
+}
+
+struct DartboardInputView: View {
+    @ObservedObject var store: GameStore
+    @State private var lastHit: DartboardHit?
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("VIRTUELNA META").font(.caption.bold()).foregroundStyle(.secondary)
+                    Text("Dodirni polje za unos pogotka").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Text(lastHit?.label ?? "—")
+                    .font(.headline.monospacedDigit())
+                    .foregroundStyle(lastHit?.score == 0 ? Color.secondary : DartPalette.cream)
+            }
+
+            GeometryReader { proxy in
+                let size = min(proxy.size.width, proxy.size.height)
+                ZStack {
+                    Image("DartBoard")
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(width: size, height: size)
+                        .clipShape(Circle())
+
+                    if let lastHit {
+                        Circle()
+                            .fill(DartPalette.red)
+                            .frame(width: 13, height: 13)
+                            .overlay(Circle().stroke(DartPalette.offWhite, lineWidth: 2))
+                            .shadow(color: .black.opacity(0.7), radius: 3)
+                            .position(x: lastHit.normalizedPoint.x * size, y: lastHit.normalizedPoint.y * size)
+                    }
+                }
+                .frame(width: size, height: size)
+                .contentShape(Circle())
+                .gesture(SpatialTapGesture().onEnded { value in
+                    let hit = DartboardGeometry.hit(at: value.location, in: size)
+                    lastHit = hit
+                    store.selectedMultiplier = hit.multiplier
+                    store.throwDart(segment: hit.segment)
+                })
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Virtuelna pikado meta")
+                .accessibilityHint("Za VoiceOver unos koristi režim Strelice")
+            }
+            .aspectRatio(1, contentMode: .fit)
+            .frame(maxHeight: 620)
+
+            Label("Pogrešan dodir možeš vratiti dugmetom Undo.", systemImage: "arrow.uturn.backward")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+    }
+}

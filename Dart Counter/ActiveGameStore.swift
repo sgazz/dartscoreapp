@@ -26,10 +26,16 @@ enum ActiveGameStore {
     static func save(_ game: SavedGame) {
         guard let data = try? JSONEncoder().encode(game) else { return }
         ICloudSync.shared.save(data, forKey: key)
+        #if os(iOS)
+        PhoneWatchConnectivity.shared.sendGame(data)
+        #endif
     }
 
     static func clear() {
         ICloudSync.shared.remove(forKey: key)
+        #if os(iOS)
+        PhoneWatchConnectivity.shared.clearGame()
+        #endif
     }
 }
 

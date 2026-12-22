@@ -4,6 +4,9 @@ import SwiftUI
 struct Dart_CounterApp: App {
     init() {
         ICloudSync.shared.start()
+        #if os(iOS)
+        PhoneWatchConnectivity.shared.start()
+        #endif
     }
 
     var body: some Scene {
