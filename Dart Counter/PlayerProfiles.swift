@@ -51,7 +51,7 @@ final class PlayerProfileStore: ObservableObject {
 }
 
 enum ProfilePalette {
-    static let colors: [Color] = [.red, .green, .blue, .orange, .purple, .pink, .cyan, .yellow]
+    static let colors: [Color] = [DartPalette.red, DartPalette.green, DartPalette.cream, DartPalette.gold, DartPalette.darkRed, DartPalette.darkGreen, DartPalette.offWhite, DartPalette.charcoal]
     static func color(_ index: Int) -> Color { colors[index.modulo(colors.count)] }
 }
 

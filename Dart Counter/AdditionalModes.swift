@@ -73,8 +73,14 @@ struct CricketSetupView: View {
                             }
                         }
                         Button("Započni Cricket", systemImage: "play.fill") {
-                            store = CricketStore(names: Array(names.prefix(playerCount)))
+                            let cleaned = names.prefix(playerCount).enumerated().map { index, name in
+                                let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                                return value.isEmpty ? "Igrač \(index + 1)" : value
+                            }
+                            store = CricketStore(names: cleaned)
                         }
+                        .buttonStyle(.borderedProminent)
+                        .frame(maxWidth: .infinity)
                     }
                     .navigationTitle("Cricket")
                 }
@@ -101,9 +107,9 @@ private struct CricketGameView: View {
                     ForEach(store.names.indices, id: \.self) { index in
                         VStack(alignment: .leading) {
                             HStack { Text(store.names[index]).font(.headline); Spacer(); Text("\(store.scores[index])").font(.title.bold()) }
-                            Text(index == store.active ? "NA POTEZU" : " ").font(.caption2.bold()).foregroundStyle(.red)
+                            Text(index == store.active ? "NA POTEZU" : " ").font(.caption2.bold()).foregroundStyle(DartPalette.red)
                         }
-                        .padding().background(index == store.active ? Color.red.opacity(0.14) : .white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+                        .padding().background(index == store.active ? DartPalette.red.opacity(0.14) : DartPalette.offWhite.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
                     }
                 }
                 Picker("Pogodak", selection: $multiplier) {
@@ -143,7 +149,7 @@ struct TrainingHubView: View {
         NavigationStack {
             VStack {
                 Picker("Trening", selection: $mode) {
-                    Text("Around the Clock").tag(0)
+                    Text("Around").tag(0)
                     Text("Bob’s 27").tag(1)
                     Text("Checkout").tag(2)
                 }.pickerStyle(.segmented).padding()
@@ -170,11 +176,19 @@ private struct AroundClockView: View {
             Text("POGODI").font(.caption.bold()).foregroundStyle(.secondary)
             Text(target == 21 ? "BULL" : "\(target)").font(.system(size: 90, weight: .black, design: .rounded))
             Text("\(darts) bačenih strelica").foregroundStyle(.secondary)
-            HStack { Button("Miss") { darts += 1 }; Button("Pogodak") { darts += 1; if target == 21 { finished = true } else { target += 1 } } }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+            ViewThatFits {
+                HStack { aroundButtons }
+                VStack { aroundButtons }
+            }
+            .buttonStyle(.borderedProminent).controlSize(.large)
             Button("Reset") { target = 1; darts = 0; finished = false }.buttonStyle(.bordered)
             Spacer()
         }.padding().alert("Krug završen sa \(darts) strelica!", isPresented: $finished) { Button("Ponovo") { target = 1; darts = 0 } }
+    }
+
+    @ViewBuilder private var aroundButtons: some View {
+        Button("Miss") { darts += 1 }
+        Button("Pogodak") { darts += 1; if target == 21 { finished = true } else { target += 1 } }
     }
 }
 
@@ -186,16 +200,23 @@ private struct Bobs27View: View {
     var body: some View {
         VStack(spacing: 18) {
             Text("BOB’S 27").font(.title.bold())
-            Text("\(score)").font(.system(size: 72, weight: .black, design: .rounded)).foregroundStyle(score < 0 ? .red : .primary)
+            Text("\(score)").font(.system(size: 72, weight: .black, design: .rounded)).foregroundStyle(score < 0 ? DartPalette.red : .primary)
             Text(target <= 20 ? "Gađaj D\(target)" : "Trening završen").font(.title2)
             if target <= 20 {
                 Text("Strelica \(dart) od 3").foregroundStyle(.secondary)
-                HStack { Button("Miss") { throwDart(hit: false) }; Button("Pogodak") { throwDart(hit: true) } }
-                    .buttonStyle(.borderedProminent).controlSize(.large)
+                ViewThatFits {
+                    HStack { bobsButtons }
+                    VStack { bobsButtons }
+                }
+                .buttonStyle(.borderedProminent).controlSize(.large)
             }
             Button("Reset") { target = 1; score = 27; hits = 0; dart = 1 }.buttonStyle(.bordered)
             Spacer()
         }.padding()
+    }
+    @ViewBuilder private var bobsButtons: some View {
+        Button("Miss") { throwDart(hit: false) }
+        Button("Pogodak") { throwDart(hit: true) }
     }
     private func throwDart(hit: Bool) {
         if hit { hits += 1 }
@@ -214,15 +235,19 @@ private struct CheckoutPracticeView: View {
         VStack(spacing: 20) {
             Text("CHECKOUT").font(.caption.bold()).foregroundStyle(.secondary)
             Text("\(target)").font(.system(size: 90, weight: .black, design: .rounded))
-            Text(CheckoutTable.suggestion(for: target, doubleOut: true) ?? "Nema izlaza").font(.title3).foregroundStyle(.yellow)
+            Text(CheckoutTable.suggestion(for: target, doubleOut: true) ?? "Nema izlaza").font(.title3).foregroundStyle(DartPalette.cream)
             Text("\(completed) od \(attempts) završeno").foregroundStyle(.secondary)
-            HStack {
-                Button("Nije uspelo") { next(success: false) }
-                Button("Checkout!") { next(success: true) }
+            ViewThatFits {
+                HStack { checkoutButtons }
+                VStack { checkoutButtons }
             }.buttonStyle(.borderedProminent).controlSize(.large)
             Button("Novi zadatak") { target = randomCheckout() }.buttonStyle(.bordered)
             Spacer()
         }.padding().onAppear { target = randomCheckout() }
+    }
+    @ViewBuilder private var checkoutButtons: some View {
+        Button("Nije uspelo") { next(success: false) }
+        Button("Checkout!") { next(success: true) }
     }
     private func next(success: Bool) { attempts += 1; if success { completed += 1 }; target = randomCheckout() }
     private func randomCheckout() -> Int {

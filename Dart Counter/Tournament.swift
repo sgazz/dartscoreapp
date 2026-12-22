@@ -25,10 +25,14 @@ struct CupTournament: Codable, Identifiable {
     let legsToWin: Int
     let setsToWin: Int
     var rounds: [[CupMatch]]
+    var thirdPlaceMatch: CupMatch?
     var activeMatchID: UUID?
 
     var champion: CupParticipant? { rounds.last?.first?.winner }
-    var nextMatch: CupMatch? { rounds.flatMap { $0 }.first(where: \.isReady) }
+    var nextMatch: CupMatch? {
+        let preliminary = rounds.dropLast().flatMap { $0 }.first(where: \.isReady)
+        return preliminary ?? (thirdPlaceMatch?.isReady == true ? thirdPlaceMatch : nil) ?? rounds.last?.first(where: \.isReady)
+    }
 }
 
 @MainActor
@@ -72,7 +76,7 @@ final class CupTournamentStore: ObservableObject {
             round += 1
         }
 
-        tournament = CupTournament(id: UUID(), createdAt: Date(), gameType: gameType, doubleOut: doubleOut, legsToWin: legsToWin, setsToWin: setsToWin, rounds: rounds, activeMatchID: nil)
+        tournament = CupTournament(id: UUID(), createdAt: Date(), gameType: gameType, doubleOut: doubleOut, legsToWin: legsToWin, setsToWin: setsToWin, rounds: rounds, thirdPlaceMatch: nil, activeMatchID: nil)
         resolveByes()
         save()
     }
@@ -81,7 +85,7 @@ final class CupTournamentStore: ObservableObject {
         guard var cup = tournament else { return nil }
         let match: CupMatch?
         if let activeID = cup.activeMatchID {
-            match = cup.rounds.flatMap { $0 }.first { $0.id == activeID }
+            match = cup.rounds.flatMap { $0 }.first { $0.id == activeID } ?? (cup.thirdPlaceMatch?.id == activeID ? cup.thirdPlaceMatch : nil)
         } else {
             match = cup.nextMatch
             cup.activeMatchID = match?.id
@@ -94,6 +98,15 @@ final class CupTournamentStore: ObservableObject {
 
     func completeActiveMatch(winnerName: String) {
         guard var cup = tournament, let activeID = cup.activeMatchID else { return }
+        if var thirdPlace = cup.thirdPlaceMatch, thirdPlace.id == activeID {
+            guard let winner = [thirdPlace.player1, thirdPlace.player2].compactMap({ $0 }).first(where: { $0.name.caseInsensitiveCompare(winnerName) == .orderedSame }) else { return }
+            thirdPlace.winner = winner
+            cup.thirdPlaceMatch = thirdPlace
+            cup.activeMatchID = nil
+            tournament = cup
+            save()
+            return
+        }
         for roundIndex in cup.rounds.indices {
             guard let matchIndex = cup.rounds[roundIndex].firstIndex(where: { $0.id == activeID }) else { continue }
             let match = cup.rounds[roundIndex][matchIndex]
@@ -103,6 +116,7 @@ final class CupTournamentStore: ObservableObject {
             tournament = cup
             advance(winner, fromRound: roundIndex, position: match.position)
             resolveByes()
+            updateThirdPlaceMatch()
             save()
             return
         }
@@ -143,6 +157,24 @@ final class CupTournamentStore: ObservableObject {
         tournament = cup
     }
 
+    private func updateThirdPlaceMatch() {
+        guard var cup = tournament, cup.rounds.count >= 2 else { return }
+        let semifinals = cup.rounds[cup.rounds.count - 2]
+        guard semifinals.count == 2, semifinals.allSatisfy({ $0.winner != nil }) else { return }
+        let losers = semifinals.compactMap { match in
+            [match.player1, match.player2].compactMap { $0 }.first { $0.id != match.winner?.id }
+        }
+        guard losers.count == 2 else { return }
+        if var existing = cup.thirdPlaceMatch {
+            existing.player1 = losers[0]
+            existing.player2 = losers[1]
+            cup.thirdPlaceMatch = existing
+        } else {
+            cup.thirdPlaceMatch = CupMatch(id: UUID(), round: cup.rounds.count, position: 0, player1: losers[0], player2: losers[1], winner: nil)
+        }
+        tournament = cup
+    }
+
     private func reload() {
         guard let data = ICloudSync.shared.load(forKey: key), let saved = try? JSONDecoder().decode(CupTournament.self, from: data) else { return }
         tournament = saved
@@ -166,7 +198,11 @@ struct CupRootView: View {
                 if let game {
                     GameView(store: game) { finish(game) }
                 } else if let tournament = store.tournament {
-                    CupBracketView(tournament: tournament) { game = store.gameForNextMatch() }
+                    CupBracketView(
+                        tournament: tournament,
+                        playNext: { game = store.gameForNextMatch() },
+                        newCup: { confirmNewCup = true }
+                    )
                 } else {
                     CupSetupView()
                 }
@@ -198,27 +234,42 @@ struct CupRootView: View {
 
 private struct CupSetupView: View {
     @ObservedObject private var profiles = PlayerProfileStore.shared
-    @State private var count = 8
+    @State private var countText = "8"
     @State private var names = (1...32).map { "Igrač \($0)" }
     @State private var gameType: GameType = .fiveOhOne
     @State private var doubleOut = true
     @State private var legsToWin = 1
     @State private var setsToWin = 1
 
-    private var enteredNames: [String] { (0..<count).map { names[$0].trimmingCharacters(in: .whitespacesAndNewlines) } }
-    private var valid: Bool { enteredNames.allSatisfy { !$0.isEmpty } && Set(enteredNames.map { $0.lowercased() }).count == count }
+    private var count: Int? {
+        guard let value = Int(countText), (2...32).contains(value) else { return nil }
+        return value
+    }
+    private var enteredNames: [String] { (0..<(count ?? 0)).map { names[$0].trimmingCharacters(in: .whitespacesAndNewlines) } }
+    private var valid: Bool { count != nil && enteredNames.allSatisfy { !$0.isEmpty } && Set(enteredNames.map { $0.lowercased() }).count == count }
 
     var body: some View {
         Form {
             Section("FORMAT KUPA") {
-                Stepper("Broj igrača: \(count)", value: $count, in: 2...32)
+                HStack {
+                    Text("Broj igrača")
+                    Spacer()
+                    TextField("2–32", text: $countText)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 72)
+                        .textFieldStyle(.roundedBorder)
+                        .onChange(of: countText) { _, value in
+                            countText = String(value.filter(\.isNumber).prefix(2))
+                        }
+                }
+                if count == nil { Text("Upiši broj od 2 do 32.").font(.caption).foregroundStyle(DartPalette.red) }
                 Picker("Igra", selection: $gameType) { ForEach(GameType.allCases) { Text($0.title).tag($0) } }
                 Toggle("Double out", isOn: $doubleOut)
                 Picker("Legovi", selection: $legsToWin) { ForEach(1...3, id: \.self) { Text("Prvi do \($0)").tag($0) } }
                 Picker("Setovi", selection: $setsToWin) { ForEach(1...3, id: \.self) { Text("Prvi do \($0)").tag($0) } }
             }
             Section("IGRAČI") {
-                ForEach(0..<count, id: \.self) { index in
+                ForEach(0..<(count ?? 0), id: \.self) { index in
                     TextField("Igrač \(index + 1)", text: $names[index])
                 }
                 if !profiles.profiles.isEmpty {
@@ -234,40 +285,41 @@ private struct CupSetupView: View {
                 Text(valid ? "Parovi se formiraju redosledom unosa; slobodna mesta automatski prolaze dalje." : "Sva imena moraju biti popunjena i jedinstvena.")
             }
         }
+        .formStyle(.grouped)
     }
 }
 
 private struct CupBracketView: View {
     let tournament: CupTournament
     let playNext: () -> Void
+    let newCup: () -> Void
 
     var body: some View {
         ZStack {
             AppBackground()
             VStack(spacing: 16) {
-                if let champion = tournament.champion {
-                    Label("Šampion: \(champion.name)", systemImage: "trophy.fill")
-                        .font(.title2.bold()).foregroundStyle(.yellow).padding(.top)
-                } else if let next = tournament.nextMatch {
-                    Button("Igraj: \(next.player1?.name ?? "") – \(next.player2?.name ?? "")", systemImage: "play.fill", action: playNext)
-                        .buttonStyle(.borderedProminent).tint(.red).controlSize(.large).padding(.top)
+                ViewThatFits {
+                    HStack(spacing: 12) { bracketActions }
+                    VStack(spacing: 10) { bracketActions }
                 }
-                ScrollView([.horizontal, .vertical]) {
-                    HStack(alignment: .top, spacing: 22) {
-                        ForEach(tournament.rounds.indices, id: \.self) { round in
-                            VStack(spacing: 12) {
-                                Text(roundTitle(round, total: tournament.rounds.count)).font(.headline).foregroundStyle(.secondary)
-                                ForEach(tournament.rounds[round]) { match in
-                                    CupMatchCard(match: match, active: match.id == tournament.activeMatchID)
-                                }
-                            }
-                            .frame(width: 220)
-                        }
-                    }
-                    .padding()
-                }
+                .padding(.top)
+                CupBracketDiagram(tournament: tournament)
             }
         }
+    }
+
+    @ViewBuilder
+    private var bracketActions: some View {
+        if let champion = tournament.champion {
+            Label("Šampion: \(champion.name)", systemImage: "trophy.fill")
+                .font(.title2.bold()).foregroundStyle(DartPalette.cream)
+        } else if let next = tournament.nextMatch {
+            Button("Igraj: \(next.player1?.name ?? "") – \(next.player2?.name ?? "")", systemImage: "play.fill", action: playNext)
+                .buttonStyle(.borderedProminent).tint(DartPalette.red).controlSize(.large)
+                .lineLimit(1).minimumScaleFactor(0.7)
+        }
+        Button("Novi kup", systemImage: "plus.circle", action: newCup)
+            .buttonStyle(.bordered)
     }
 
     private func roundTitle(_ round: Int, total: Int) -> String {
@@ -276,6 +328,118 @@ private struct CupBracketView: View {
         if remaining == 2 { return "POLUFINALE" }
         if remaining == 3 { return "ČETVRTFINALE" }
         return "KOLO \(round + 1)"
+    }
+}
+
+private struct CupBracketDiagram: View {
+    let tournament: CupTournament
+    private let cardWidth: CGFloat = 210
+    private let cardHeight: CGFloat = 76
+    private let columnGap: CGFloat = 86
+    private let matchGap: CGFloat = 30
+    private let headerHeight: CGFloat = 50
+    private let padding: CGFloat = 24
+
+    private var firstRoundCount: Int { max(1, tournament.rounds.first?.count ?? 1) }
+    private var columnStep: CGFloat { cardWidth + columnGap }
+    private var rowStep: CGFloat { cardHeight + matchGap }
+    private var bracketHeight: CGFloat { headerHeight + CGFloat(firstRoundCount) * rowStep }
+    private var participantCount: Int { tournament.rounds.first?.flatMap { [$0.player1, $0.player2].compactMap { $0 } }.count ?? 0 }
+    private var hasThirdPlace: Bool { participantCount >= 4 }
+    private var contentHeight: CGFloat { bracketHeight + (hasThirdPlace ? cardHeight + 86 : 0) + padding * 2 }
+    private var contentWidth: CGFloat { padding * 2 + CGFloat(tournament.rounds.count) * cardWidth + CGFloat(max(0, tournament.rounds.count - 1)) * columnGap }
+
+    var body: some View {
+        ScrollView([.horizontal, .vertical]) {
+            ZStack(alignment: .topLeading) {
+                Canvas { context, _ in drawConnectors(context: &context) }
+
+                ForEach(tournament.rounds.indices, id: \.self) { round in
+                    Text(roundTitle(round))
+                        .font(.headline.bold())
+                        .foregroundStyle(.secondary)
+                        .frame(width: cardWidth)
+                        .position(x: x(round) + cardWidth / 2, y: padding + 14)
+
+                    ForEach(tournament.rounds[round]) { match in
+                        CupMatchCard(match: match, active: match.id == tournament.activeMatchID)
+                            .frame(width: cardWidth, height: cardHeight)
+                            .position(x: x(round) + cardWidth / 2, y: center(round: round, position: match.position))
+                    }
+                }
+
+                if hasThirdPlace {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("3. MESTO").font(.headline.bold()).foregroundStyle(.secondary)
+                        if let third = tournament.thirdPlaceMatch {
+                            CupMatchCard(match: third, active: third.id == tournament.activeMatchID)
+                                .frame(width: cardWidth, height: cardHeight)
+                        } else {
+                            CupEmptyMatchCard()
+                                .frame(width: cardWidth, height: cardHeight)
+                        }
+                    }
+                    .position(x: x(tournament.rounds.count - 1) + cardWidth / 2, y: bracketHeight + cardHeight / 2 + 44)
+                }
+            }
+            .frame(width: contentWidth, height: contentHeight)
+        }
+    }
+
+    private func x(_ round: Int) -> CGFloat { padding + CGFloat(round) * columnStep }
+
+    private func center(round: Int, position: Int) -> CGFloat {
+        let factor = CGFloat(1 << round)
+        let slot = (CGFloat(2 * position + 1) * factor - 1) / 2
+        return padding + headerHeight + cardHeight / 2 + slot * rowStep
+    }
+
+    private func roundTitle(_ round: Int) -> String {
+        let remaining = tournament.rounds.count - round
+        if remaining == 1 { return "FINALE" }
+        if remaining == 2 { return "1/2 FINALE" }
+        if remaining == 3 { return "1/4 FINALE" }
+        if remaining == 4 { return "1/8 FINALA" }
+        if remaining == 5 { return "1/16 FINALA" }
+        return "KOLO \(round + 1)"
+    }
+
+    private func drawConnectors(context: inout GraphicsContext) {
+        for round in tournament.rounds.indices.dropLast() {
+            for match in tournament.rounds[round] {
+                let start = CGPoint(x: x(round) + cardWidth, y: center(round: round, position: match.position))
+                let end = CGPoint(x: x(round + 1), y: center(round: round + 1, position: match.position / 2))
+                let elbowX = start.x + columnGap / 2
+                var path = Path()
+                path.move(to: start)
+                path.addLine(to: CGPoint(x: elbowX, y: start.y))
+                path.addLine(to: CGPoint(x: elbowX, y: end.y))
+                path.addLine(to: end)
+                context.stroke(path, with: .color(.secondary.opacity(0.7)), lineWidth: 1.5)
+            }
+        }
+    }
+}
+
+private struct CupEmptyMatchCard: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            row
+            Divider()
+            row
+        }
+        .background(Color.white.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(.white.opacity(0.12)))
+    }
+
+    private var row: some View {
+        HStack {
+            Text("Čeka polufinale").lineLimit(1)
+            Spacer()
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(10)
     }
 }
 
@@ -289,15 +453,15 @@ private struct CupMatchCard: View {
             Divider()
             row(match.player2)
         }
-        .background(active ? Color.orange.opacity(0.18) : Color.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(active ? .orange : .white.opacity(0.12)))
+        .background(active ? DartPalette.cream.opacity(0.16) : DartPalette.offWhite.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(active ? DartPalette.gold : DartPalette.offWhite.opacity(0.12)))
     }
 
     private func row(_ player: CupParticipant?) -> some View {
         HStack {
             Text(player?.name ?? "—").lineLimit(1)
             Spacer()
-            if player?.id == match.winner?.id { Image(systemName: "checkmark.circle.fill").foregroundStyle(.green) }
+            if player?.id == match.winner?.id { Image(systemName: "checkmark.circle.fill").foregroundStyle(DartPalette.green) }
         }
         .font(.subheadline.weight(player?.id == match.winner?.id ? .bold : .regular))
         .padding(10)

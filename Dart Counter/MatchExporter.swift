@@ -101,7 +101,7 @@ private struct MatchPDFView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             HStack {
-                Image(systemName: "scope").font(.system(size: 42, weight: .bold)).foregroundStyle(.red)
+                Image(systemName: "scope").font(.system(size: 42, weight: .bold)).foregroundStyle(DartPalette.red)
                 VStack(alignment: .leading) {
                     Text("DART COUNTER").font(.system(size: 28, weight: .black, design: .rounded))
                     Text("Zapisnik meča").foregroundStyle(.secondary)
@@ -143,9 +143,9 @@ private struct MatchShareCard: View {
     let match: MatchRecord
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.04, green: 0.05, blue: 0.06), Color(red: 0.22, green: 0.03, blue: 0.05)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(colors: [DartPalette.ink, DartPalette.darkRed], startPoint: .topLeading, endPoint: .bottomTrailing)
             VStack(alignment: .leading, spacing: 28) {
-                HStack { Label("DART COUNTER", systemImage: "scope").font(.system(size: 34, weight: .black)); Spacer(); Text("\(match.gameScore) · \(match.doubleOut ? "DOUBLE OUT" : "STRAIGHT OUT")").foregroundStyle(.red) }
+                HStack { Label("DART COUNTER", systemImage: "scope").font(.system(size: 34, weight: .black)); Spacer(); Text("\(match.gameScore) · \(match.doubleOut ? "DOUBLE OUT" : "STRAIGHT OUT")").foregroundStyle(DartPalette.red) }
                 Text(match.effectiveStatus == .completed ? "POBEDNIK: \(match.winnerName)" : "PREKINUTA PARTIJA").font(.system(size: 48, weight: .black, design: .rounded))
                 HStack(spacing: 20) {
                     ForEach(match.players) { player in

@@ -30,16 +30,16 @@ struct WatchRootView: View {
     private var scoreboard: some View {
         ScrollView {
             VStack(spacing: 8) {
-                HStack { Image(systemName: "scope").foregroundStyle(.red); Text("\(store.gameScore)").font(.caption.bold()); Spacer(); Text("PRIKAZ").font(.caption2.bold()).foregroundStyle(.secondary) }
+                HStack { Image(systemName: "scope").foregroundStyle(WatchPalette.red); Text("\(store.gameScore)").font(.caption.bold()); Spacer(); Text("PRIKAZ").font(.caption2.bold()).foregroundStyle(.secondary) }
                 ForEach(Array(store.players.enumerated()), id: \.element.id) { index, player in
                     HStack {
-                        Circle().fill(index == store.activeIndex ? .red : .gray.opacity(0.4)).frame(width: 7, height: 7)
+                        Circle().fill(index == store.activeIndex ? WatchPalette.red : .gray.opacity(0.4)).frame(width: 7, height: 7)
                         Text(player.name).lineLimit(1)
                         Spacer()
                         Text("\(player.score)").font(.title3.bold()).monospacedDigit()
                     }
                     .padding(.horizontal, 8).padding(.vertical, 6)
-                    .background(index == store.activeIndex ? Color.red.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 9))
+                    .background(index == store.activeIndex ? WatchPalette.red.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 9))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(player.name), \(player.score), \(index == store.activeIndex ? "na potezu" : "čeka")")
                 }
@@ -61,7 +61,7 @@ struct WatchRootView: View {
                 if let hint = store.checkoutHint {
                     Text(hint)
                         .font(.system(.headline, design: .rounded, weight: .bold))
-                        .foregroundStyle(.yellow)
+                        .foregroundStyle(WatchPalette.cream)
                         .minimumScaleFactor(0.65)
                         .lineLimit(1)
                 } else {
@@ -79,7 +79,7 @@ struct WatchRootView: View {
     private var visitEntry: some View {
         ScrollView {
             VStack(spacing: 8) {
-                HStack { Text("REMOTE").font(.caption2.bold()).foregroundStyle(.orange); Spacer(); Text(store.activePlayer?.name ?? "").font(.caption).foregroundStyle(.secondary) }
+                HStack { Text("REMOTE").font(.caption2.bold()).foregroundStyle(WatchPalette.cream); Spacer(); Text(store.activePlayer?.name ?? "").font(.caption).foregroundStyle(.secondary) }
                 Text("\(Int(store.visitTotal))").font(.system(size: 42, weight: .black, design: .rounded)).monospacedDigit()
                     .focusable()
                     .digitalCrownRotation($store.visitTotal, from: 0, through: 180, by: 1, sensitivity: .medium, isContinuous: false, isHapticFeedbackEnabled: true)
@@ -90,7 +90,7 @@ struct WatchRootView: View {
                 if store.doubleOut && Int(store.visitTotal) == store.activePlayer?.score {
                     Toggle("Double", isOn: $store.finishedOnDouble).font(.caption)
                 }
-                Button("Pošalji") { store.sendVisit() }.buttonStyle(.borderedProminent).tint(.green)
+                Button("Pošalji") { store.sendVisit() }.buttonStyle(.borderedProminent).tint(WatchPalette.green)
                 if let status = store.status { Text(status).font(.caption2).foregroundStyle(.secondary) }
             }
         }

@@ -31,12 +31,13 @@ struct ContentView: View {
             }
         }
         .preferredColorScheme(usability.preferences.theme.colorScheme)
+        .tint(DartPalette.red)
         .toolbar {
             ToolbarItem(placement: .secondaryAction) {
                 Button("Podešavanja", systemImage: "gearshape") { showUsabilitySettings = true }
             }
         }
-        .sheet(isPresented: $showUsabilitySettings) { UsabilitySettingsView() }
+        .sheet(isPresented: $showUsabilitySettings) { UsabilitySettingsView().appSheetSizing() }
         .onReceive(NotificationCenter.default.publisher(for: .dartICloudDataDidChange)) { notification in
             let key = notification.userInfo?["key"] as? String
             if key == "dart-counter.active-game.v1", let saved = ActiveGameStore.load() {
@@ -89,22 +90,22 @@ private struct SetupView: View {
                     VStack(spacing: 8) {
                         Image(systemName: "scope")
                             .font(.system(size: 46, weight: .bold))
-                            .foregroundStyle(.red)
+                            .foregroundStyle(DartPalette.red)
                         Text("DART COUNTER")
                             .font(.system(.largeTitle, design: .rounded, weight: .black))
                         Text("Nova partija")
                             .foregroundStyle(.secondary)
                     }
 
-                    HStack(spacing: 12) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
                         Button { showCup = true } label: {
-                            Label("Kup", systemImage: "trophy.fill").frame(maxWidth: .infinity)
+                            homeModeLabel("Kup", systemImage: "trophy.fill")
                         }
                         Button { showCricket = true } label: {
-                            Label("Cricket", systemImage: "number.circle.fill").frame(maxWidth: .infinity)
+                            homeModeLabel("Cricket", systemImage: "number.circle.fill")
                         }
                         Button { showTraining = true } label: {
-                            Label("Trening", systemImage: "figure.archery").frame(maxWidth: .infinity)
+                            homeModeLabel("Trening", systemImage: "figure.archery")
                         }
                     }
                     .buttonStyle(.borderedProminent)
@@ -150,7 +151,7 @@ private struct SetupView: View {
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         }
-                        .tint(.red)
+                        .tint(DartPalette.red)
 
                         VStack(alignment: .leading, spacing: 10) {
                             SectionTitle("LEGOVI PO SETU — PRVI DO")
@@ -193,7 +194,7 @@ private struct SetupView: View {
                                 .padding(.vertical, 14)
                         }
                         .buttonStyle(.borderedProminent)
-                        .tint(.red)
+                        .tint(DartPalette.red)
                         .controlSize(.large)
                     }
                     .padding(24)
@@ -216,15 +217,23 @@ private struct SetupView: View {
             HistoryView()
                 .historySheetSizing()
         }
-        .sheet(isPresented: $showProfiles) { PlayerProfilesView() }
-        .sheet(isPresented: $showCricket) { CricketSetupView() }
-        .sheet(isPresented: $showTraining) { TrainingHubView() }
-        .sheet(isPresented: $showCup) { CupRootView() }
+        .sheet(isPresented: $showProfiles) { PlayerProfilesView().appSheetSizing() }
+        .sheet(isPresented: $showCricket) { CricketSetupView().appSheetSizing() }
+        .sheet(isPresented: $showTraining) { TrainingHubView().appSheetSizing() }
+        .sheet(isPresented: $showCup) { CupRootView().appSheetSizing() }
     }
 
     private func clean(_ name: String, fallback: String) -> String {
         let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return value.isEmpty ? fallback : value
+    }
+
+    private func homeModeLabel(_ title: String, systemImage: String) -> some View {
+        Label(title, systemImage: systemImage)
+            .font(.subheadline.bold())
+            .lineLimit(1)
+            .minimumScaleFactor(0.72)
+            .frame(maxWidth: .infinity, minHeight: 26)
     }
 }
 
@@ -265,6 +274,7 @@ private struct HistoryView: View {
                     .scrollContentBackground(.hidden)
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(AppBackground())
             .navigationTitle("Istorija")
             .toolbar {
@@ -300,7 +310,7 @@ private struct CareerStatsRow: View {
         HStack(spacing: 14) {
             Image(systemName: "person.crop.circle.fill")
                 .font(.title2)
-                .foregroundStyle(.red)
+                .foregroundStyle(DartPalette.red)
             VStack(alignment: .leading, spacing: 3) {
                 Text(stats.name).fontWeight(.semibold)
                 Text("\(stats.matches) mečeva · prosek \(stats.average, specifier: "%.1f") · 180: \(stats.maximums) · checkout \(stats.highestCheckout)")
@@ -331,7 +341,7 @@ private struct MatchHistoryRow: View {
                         Text("Pobednik: \(match.winnerName)").font(.headline)
                     } else {
                         Label("Prekinuta partija", systemImage: "pause.circle.fill")
-                            .font(.headline).foregroundStyle(.orange)
+                            .font(.headline).foregroundStyle(DartPalette.gold)
                     }
                 }
                 Spacer()
@@ -399,7 +409,7 @@ struct GameView: View {
                 let wide = proxy.size.width >= 780
                 Group {
                     if wide {
-                        HStack(spacing: 20) {
+                        HStack(alignment: .top, spacing: 20) {
                             scorePanel.frame(maxWidth: 420)
                             inputPanel
                         }
@@ -478,7 +488,7 @@ struct GameView: View {
                     .font(.headline).foregroundStyle(.secondary)
                 Spacer()
                 Text(store.doubleOut ? "DOUBLE OUT" : "STRAIGHT OUT")
-                    .font(.caption2.bold()).foregroundStyle(.red)
+                    .font(.caption2.bold()).foregroundStyle(DartPalette.red)
             }
 
             ForEach(Array(store.players.enumerated()), id: \.element.id) { index, player in
@@ -487,7 +497,7 @@ struct GameView: View {
 
             VStack(spacing: 8) {
                 Text(store.message ?? "RUNDA  \(store.turnTotal)")
-                    .font(.caption.bold()).foregroundStyle(store.message == nil ? Color.secondary : Color.red)
+                    .font(.caption.bold()).foregroundStyle(store.message == nil ? Color.secondary : DartPalette.red)
                 HStack(spacing: 10) {
                     ForEach(0..<3, id: \.self) { index in
                         Text(index < store.darts.count ? store.darts[index].label : "—")
@@ -502,7 +512,7 @@ struct GameView: View {
 
             if let hint = store.checkoutHint {
                 HStack {
-                    Image(systemName: "lightbulb.fill").foregroundStyle(.yellow)
+                    Image(systemName: "lightbulb.fill").foregroundStyle(DartPalette.cream)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("CHECKOUT").font(.caption2.bold()).foregroundStyle(.secondary)
                         Text(hint).font(.headline)
@@ -510,7 +520,7 @@ struct GameView: View {
                     Spacer()
                 }
                 .padding(14)
-                .background(.yellow.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+                .background(DartPalette.cream.opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
             }
             Spacer(minLength: 0)
         }
@@ -551,7 +561,7 @@ struct GameView: View {
 
             HStack(spacing: 8) {
                 DartButton(title: "MISS", accent: .gray) { store.throwDart(segment: 0) }
-                DartButton(title: store.selectedMultiplier == .double ? "BULL 50" : "BULL 25", accent: .green) {
+                DartButton(title: store.selectedMultiplier == .double ? "BULL 50" : "BULL 25", accent: DartPalette.green) {
                     store.throwDart(segment: 25)
                 }
             }
@@ -574,18 +584,18 @@ struct GameView: View {
 
             if store.doubleOut && Int(quickScore) == store.activePlayer.score {
                 Toggle("Završeno double-om", isOn: $quickFinishedOnDouble)
-                    .tint(.green)
+                    .tint(DartPalette.green)
             }
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                 ForEach(1...9, id: \.self) { digit in
-                    DartButton(title: "\(digit)", accent: .white) { appendDigit(digit) }
+                    DartButton(title: "\(digit)", accent: DartPalette.offWhite) { appendDigit(digit) }
                 }
-                DartButton(title: "C", accent: .red) {
+                DartButton(title: "C", accent: DartPalette.red) {
                     quickScore = ""
                     quickError = nil
                 }
-                DartButton(title: "0", accent: .white) { appendDigit(0) }
+                DartButton(title: "0", accent: DartPalette.offWhite) { appendDigit(0) }
                 DartButton(title: "⌫", accent: .gray) {
                     if !quickScore.isEmpty { quickScore.removeLast() }
                     quickError = nil
@@ -593,7 +603,7 @@ struct GameView: View {
             }
 
             if let quickError {
-                Text(quickError).font(.caption).foregroundStyle(.red)
+                Text(quickError).font(.caption).foregroundStyle(DartPalette.red)
             }
 
             Button {
@@ -611,7 +621,7 @@ struct GameView: View {
                     .padding(.vertical, 11)
             }
             .buttonStyle(.borderedProminent)
-            .tint(.green)
+            .tint(DartPalette.green)
         }
     }
 
@@ -627,9 +637,9 @@ struct GameView: View {
 
     private var buttonAccent: Color {
         switch store.selectedMultiplier {
-        case .single: .white
-        case .double: .green
-        case .triple: .red
+        case .single: DartPalette.offWhite
+        case .double: DartPalette.green
+        case .triple: DartPalette.red
         }
     }
 }
@@ -642,7 +652,7 @@ private struct PlayerScoreCard: View {
     var body: some View {
         HStack(spacing: 14) {
             Circle()
-                .fill(active ? Color.red : Color.secondary.opacity(0.25))
+                .fill(active ? DartPalette.red : Color.secondary.opacity(0.25))
                 .frame(width: 10, height: 10)
             VStack(alignment: .leading, spacing: 2) {
                 Text(player.name).font(.headline).lineLimit(1)
@@ -658,8 +668,8 @@ private struct PlayerScoreCard: View {
                 .monospacedDigit()
         }
         .padding(16)
-        .background(active ? Color.red.opacity(0.13) : Color.black.opacity(0.18), in: RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(active ? Color.red.opacity(0.75) : .clear, lineWidth: 1.5))
+        .background(active ? DartPalette.red.opacity(0.13) : DartPalette.ink.opacity(0.18), in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(active ? DartPalette.red.opacity(0.75) : .clear, lineWidth: 1.5))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(player.name), rezultat \(player.score), \(player.setCount) setova, \(player.legs) legova")
         .accessibilityValue(active ? "Na potezu" : "Čeka")
@@ -675,12 +685,12 @@ private struct DartButton: View {
         Button(action: action) {
             Text(title)
                 .font(.system(.title3, design: .rounded, weight: .bold))
-                .foregroundStyle(accent == .white ? .primary : accent)
+                .foregroundStyle(accent == DartPalette.offWhite ? .primary : accent)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(accent.opacity(accent == .white ? 0.07 : 0.15), in: RoundedRectangle(cornerRadius: 12))
+        .background(accent.opacity(accent == DartPalette.offWhite ? 0.07 : 0.15), in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).stroke(accent.opacity(0.3), lineWidth: 1))
         .accessibilityLabel(title)
         .accessibilityHint("Unesi pogodak")
@@ -694,7 +704,7 @@ private struct PlayerNameField: View {
 
     var body: some View {
         HStack {
-            Image(systemName: "person.fill").foregroundStyle(number == 1 ? .red : .green)
+            Image(systemName: "person.fill").foregroundStyle(number == 1 ? DartPalette.red : DartPalette.green)
             TextField("Igrač \(number)", text: $text)
                 .textFieldStyle(.plain)
                 .font(.headline)
@@ -719,9 +729,13 @@ private struct SectionTitle: View {
 }
 
 struct AppBackground: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
         LinearGradient(
-            colors: [Color(red: 0.035, green: 0.045, blue: 0.055), Color(red: 0.08, green: 0.035, blue: 0.04)],
+            colors: colorScheme == .dark
+                ? [DartPalette.ink, DartPalette.darkRed.opacity(0.48)]
+                : [DartPalette.offWhite, DartPalette.cream.opacity(0.52)],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -736,6 +750,17 @@ private extension View {
         frame(minWidth: 720, idealWidth: 820, minHeight: 580, idealHeight: 700)
         #else
         presentationDetents([.large])
+        #endif
+    }
+
+
+    @ViewBuilder
+    func appSheetSizing() -> some View {
+        #if os(macOS)
+        frame(minWidth: 700, idealWidth: 960, minHeight: 600, idealHeight: 760)
+        #else
+        presentationDetents([.large])
+        presentationDragIndicator(.visible)
         #endif
     }
 }
