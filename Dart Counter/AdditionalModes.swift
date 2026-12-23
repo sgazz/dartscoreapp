@@ -72,7 +72,7 @@ final class CricketStore: ObservableObject {
 struct CricketSetupView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var playerCount = 2
-    @State private var names = ["Igrač 1", "Igrač 2", "Igrač 3", "Igrač 4"]
+    @State private var names = Array(repeating: "", count: 4)
     @State private var store: CricketStore?
 
     var body: some View {
@@ -97,7 +97,7 @@ struct CricketSetupView: View {
                         Button("Započni Cricket", systemImage: "play.fill") {
                             let cleaned = names.prefix(playerCount).enumerated().map { index, name in
                                 let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                                return value.isEmpty ? "Igrač \(index + 1)" : value
+                                return value.isEmpty ? String(localized: "Igrač \(index + 1)") : value
                             }
                             store = CricketStore(names: cleaned)
                         }
@@ -312,7 +312,7 @@ private struct PartySetup: View {
     let description: LocalizedStringKey
     let start: ([String]) -> Void
     @State private var count = 2
-    @State private var names = ["Igrač 1", "Igrač 2", "Igrač 3", "Igrač 4"]
+    @State private var names = Array(repeating: "", count: 4)
 
     var body: some View {
         Form {
@@ -333,7 +333,7 @@ private struct PartySetup: View {
             Button("Započni \(title)", systemImage: "play.fill") {
                 start(names.prefix(count).enumerated().map { index, name in
                     let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                    return clean.isEmpty ? "Igrač \(index + 1)" : clean
+                    return clean.isEmpty ? String(localized: "Igrač \(index + 1)") : clean
                 })
             }
             .buttonStyle(.borderedProminent)

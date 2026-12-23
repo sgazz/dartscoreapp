@@ -13,5 +13,9 @@ struct Dart_CounterApp: App {
         WindowGroup {
             ContentView()
         }
+        #if os(macOS)
+        .defaultSize(width: 1240, height: 820)
+        .windowResizability(.contentMinSize)
+        #endif
     }
 }

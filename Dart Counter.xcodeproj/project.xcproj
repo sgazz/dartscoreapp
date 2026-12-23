@@ -5,12 +5,9 @@
     "Release",
   ],
   "localizations": {
-    "development": "sr",
+    "development": "en",
     "supported": [
-      "Base",
-      "de",
       "en",
-      "zh-Hans",
     ],
   },
   "files": [

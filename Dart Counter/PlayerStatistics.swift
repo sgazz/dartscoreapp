@@ -135,10 +135,10 @@ struct PlayerStatisticsView: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 135), spacing: 10)], spacing: 10) {
             metric("MEČEVI", "\(completed.count)", "sportscourt")
             metric("POBEDE", "\(wins)", "trophy.fill")
-            metric("WIN RATE", completed.isEmpty ? "0%" : "\(Int((Double(wins) / Double(completed.count) * 100).rounded()))%", "percent")
+            metric("WIN RATE", (completed.isEmpty ? 0 : Double(wins) / Double(completed.count)).formatted(.percent.precision(.fractionLength(0))), "percent")
             metric("PROSEK", String(format: "%.1f", average), "chart.line.uptrend.xyaxis")
             metric("FIRST 9", String(format: "%.1f", firstNine), "9.circle")
-            metric("CHECKOUT", String(format: "%.0f%%", checkout), "scope")
+            metric("CHECKOUT", checkout.formatted(.percent.scale(1).precision(.fractionLength(0))), "scope")
         }
     }
 

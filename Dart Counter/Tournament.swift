@@ -235,7 +235,7 @@ struct CupRootView: View {
 private struct CupSetupView: View {
     @ObservedObject private var profiles = PlayerProfileStore.shared
     @State private var countText = "8"
-    @State private var names = (1...32).map { "Igrač \($0)" }
+    @State private var names = Array(repeating: "", count: 32)
     @State private var gameType: GameType = .fiveOhOne
     @State private var doubleOut = true
     @State private var legsToWin = 1

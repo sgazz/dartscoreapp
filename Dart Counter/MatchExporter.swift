@@ -249,7 +249,7 @@ private struct MatchPDFView: View {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4), spacing: 12) {
                         ExportMetric(title: "PROSEK", value: String(format: "%.1f", player.average))
                         ExportMetric(title: "FIRST 9", value: String(format: "%.1f", player.firstNineAverage ?? 0))
-                        ExportMetric(title: "CHECKOUT", value: String(format: "%.0f%%", player.checkoutPercentage ?? 0))
+                        ExportMetric(title: "CHECKOUT", value: (player.checkoutPercentage ?? 0).formatted(.percent.scale(1).precision(.fractionLength(0))))
                         ExportMetric(title: "NAJBOLJE", value: "\(player.bestVisit)")
                         ExportMetric(title: "100+", value: "\(player.tonPlus ?? 0)")
                         ExportMetric(title: "140+", value: "\(player.tonFortyPlus ?? 0)")

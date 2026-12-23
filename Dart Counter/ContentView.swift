@@ -1,49 +1,53 @@
 import SwiftUI
 
+private func localizedPercentage(_ value: Double) -> String {
+    value.formatted(.percent.scale(1).precision(.fractionLength(0)))
+}
+
+private func localizedDecimal(_ value: Double) -> String {
+    value.formatted(.number.precision(.fractionLength(1)))
+}
+
+#if os(macOS)
+private enum MacSidebarDestination: String, CaseIterable, Identifiable {
+    case home, profiles, history, settings
+
+    var id: Self { self }
+    var title: LocalizedStringKey {
+        switch self {
+        case .home: "PREGLED"
+        case .profiles: "Profili"
+        case .history: "Istorija"
+        case .settings: "Podešavanja"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .home: "scope"
+        case .profiles: "person.2"
+        case .history: "clock.arrow.circlepath"
+        case .settings: "gearshape"
+        }
+    }
+}
+#endif
+
 struct ContentView: View {
     @State private var game: GameStore?
     @State private var resumableGame: GameStore? = ActiveGameStore.load().flatMap(GameStore.init(saved:))
     @State private var showSetup = false
     @State private var showUsabilitySettings = false
     @ObservedObject private var usability = UsabilitySettingsStore.shared
+    #if os(macOS)
+    @State private var macDestination: MacSidebarDestination? = .home
+    #endif
 
     var body: some View {
+        #if os(macOS)
+        macRoot
+        #else
         NavigationStack {
-            Group {
-                if let game {
-                    GameView(store: game) {
-                        if game.isMatchOver, let winnerIndex = game.winnerIndex {
-                            CupTournamentStore.shared.completeActiveMatch(winnerName: game.players[winnerIndex].name)
-                        }
-                        ActiveGameStore.clear()
-                        self.game = nil
-                    }
-                } else if showSetup {
-                    SetupView(cancel: { showSetup = false }) { type, names, doubleOut, legsToWin, setsToWin, startingPlayerIndex, botDifficulty in
-                        game = GameStore(
-                            gameType: type,
-                            playerNames: names,
-                            doubleOut: doubleOut,
-                            legsToWin: legsToWin,
-                            setsToWin: setsToWin,
-                            startingPlayerIndex: startingPlayerIndex,
-                            botDifficulty: botDifficulty
-                        )
-                        resumableGame = nil
-                        showSetup = false
-                    }
-                } else {
-                    WelcomeView(
-                        resumableGame: resumableGame,
-                        newGame: { showSetup = true },
-                        resumeGame: {
-                            game = resumableGame
-                            resumableGame = nil
-                        },
-                        settings: { showUsabilitySettings = true }
-                    )
-                }
-            }
+            primaryContent
         }
         .preferredColorScheme(usability.preferences.theme.colorScheme)
         .tint(DartPalette.red)
@@ -64,7 +68,107 @@ struct ContentView: View {
             WatchBridge.applyReceivedData(data, to: game ?? resumableGame)
         }
         #endif
+        #endif
     }
+
+    @ViewBuilder
+    private var primaryContent: some View {
+        if let game {
+            GameView(store: game, close: finishGame)
+        } else if showSetup {
+            SetupView(cancel: { showSetup = false }, start: startGame)
+        } else {
+            WelcomeView(
+                resumableGame: resumableGame,
+                newGame: { showSetup = true },
+                resumeGame: resumeGame,
+                settings: { showUsabilitySettings = true }
+            )
+        }
+    }
+
+    private func startGame(_ type: GameType, _ names: [String], _ doubleOut: Bool, _ legsToWin: Int, _ setsToWin: Int, _ startingPlayerIndex: Int, _ botDifficulty: BotDifficulty?) {
+        game = GameStore(gameType: type, playerNames: names, doubleOut: doubleOut, legsToWin: legsToWin, setsToWin: setsToWin, startingPlayerIndex: startingPlayerIndex, botDifficulty: botDifficulty)
+        resumableGame = nil
+        showSetup = false
+    }
+
+    private func resumeGame() {
+        game = resumableGame
+        resumableGame = nil
+    }
+
+    private func finishGame() {
+        if let game, game.isMatchOver, let winnerIndex = game.winnerIndex {
+            CupTournamentStore.shared.completeActiveMatch(winnerName: game.players[winnerIndex].name)
+        }
+        ActiveGameStore.clear()
+        game = nil
+    }
+
+    #if os(macOS)
+    private var macRoot: some View {
+        NavigationSplitView {
+            List(selection: $macDestination) {
+                Section("DARTSCORE ULTIMA") {
+                    ForEach(MacSidebarDestination.allCases) { destination in
+                        Label(destination.title, systemImage: destination.icon).tag(destination)
+                    }
+                }
+                if resumableGame != nil {
+                    Section {
+                        Button(action: resumeGame) { Label("Nastavi partiju", systemImage: "play.fill") }
+                    }
+                }
+            }
+            .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 280)
+            .safeAreaInset(edge: .bottom) {
+                Button { showSetup = true } label: {
+                    Label("Nova partija", systemImage: "plus")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .tint(DartPalette.red)
+                .padding()
+            }
+        } detail: {
+            NavigationStack {
+                if game != nil || showSetup {
+                    primaryContent
+                } else {
+                    switch macDestination ?? .home {
+                    case .home:
+                        WelcomeView(
+                            resumableGame: resumableGame,
+                            newGame: { showSetup = true },
+                            resumeGame: resumeGame,
+                            settings: { macDestination = .settings },
+                            historyAction: { macDestination = .history },
+                            profilesAction: { macDestination = .profiles }
+                        )
+                    case .profiles: PlayerProfilesView(showsCloseButton: false)
+                    case .history: HistoryView(showsCloseButton: false)
+                    case .settings: UsabilitySettingsView(showsCloseButton: false)
+                    }
+                }
+            }
+        }
+        .navigationSplitViewStyle(.balanced)
+        .preferredColorScheme(usability.preferences.theme.colorScheme)
+        .tint(DartPalette.red)
+        .frame(minWidth: 900, minHeight: 640)
+        .sheet(isPresented: $showUsabilitySettings) { UsabilitySettingsView().appSheetSizing() }
+        .onReceive(NotificationCenter.default.publisher(for: .dartICloudDataDidChange)) { notification in
+            let key = notification.userInfo?["key"] as? String
+            if key == "dart-counter.active-game.v1", let saved = ActiveGameStore.load() {
+                if game != nil { game = GameStore(saved: saved) }
+                else { resumableGame = GameStore(saved: saved) }
+            } else if key == WatchBridge.key { WatchBridge.applyPendingVisit(to: game ?? resumableGame) }
+        }
+        .onAppear { WatchBridge.applyPendingVisit(to: game ?? resumableGame) }
+    }
+    #endif
 }
 
 private struct WelcomeView: View {
@@ -72,6 +176,8 @@ private struct WelcomeView: View {
     let newGame: () -> Void
     let resumeGame: () -> Void
     let settings: () -> Void
+    var historyAction: (() -> Void)? = nil
+    var profilesAction: (() -> Void)? = nil
 
     @ObservedObject private var history = MatchHistoryStore.shared
     @State private var showHistory = false
@@ -81,6 +187,14 @@ private struct WelcomeView: View {
         ZStack {
             AppBackground()
             ScrollView {
+                #if os(macOS)
+                HStack(alignment: .center, spacing: 36) {
+                    brandPanel.frame(maxWidth: .infinity)
+                    actionPanel.frame(maxWidth: .infinity)
+                }
+                .padding(40)
+                .frame(maxWidth: .infinity, minHeight: 620)
+                #else
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 42) {
                         brandPanel.frame(maxWidth: 430)
@@ -96,6 +210,7 @@ private struct WelcomeView: View {
                 .padding(.vertical, 34)
                 .frame(maxWidth: 1040)
                 .frame(maxWidth: .infinity)
+                #endif
             }
         }
         #if os(iOS) || os(visionOS)
@@ -157,9 +272,9 @@ private struct WelcomeView: View {
             .buttonStyle(.borderedProminent).tint(DartPalette.red).controlSize(.large)
 
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                welcomeAction("Profili", icon: "person.crop.circle", action: { showProfiles = true })
-                welcomeAction("Istorija", icon: "clock.arrow.circlepath", action: { showHistory = true })
-                welcomeAction("Statistika", icon: "chart.xyaxis.line", action: { showProfiles = true })
+                welcomeAction("Profili", icon: "person.crop.circle", action: { profilesAction?() ?? { showProfiles = true }() })
+                welcomeAction("Istorija", icon: "clock.arrow.circlepath", action: { historyAction?() ?? { showHistory = true }() })
+                welcomeAction("Statistika", icon: "chart.xyaxis.line", action: { profilesAction?() ?? { showProfiles = true }() })
                 welcomeAction("Podešavanja", icon: "gearshape", action: settings)
             }
 
@@ -196,7 +311,7 @@ private struct WelcomeView: View {
 private struct SetupView: View {
     @State private var gameType: GameType = .fiveOhOne
     @State private var playerCount = 2
-    @State private var playerNames = ["Igrač 1", "Igrač 2", "Igrač 3", "Igrač 4"]
+    @State private var playerNames = Array(repeating: "", count: 4)
     @State private var startingPlayerIndex = 0
     @State private var doubleOut = true
     @State private var legsToWin = 2
@@ -219,10 +334,13 @@ private struct SetupView: View {
         guard let saved = SetupPreferencesStore.load() else { return }
         let safeCount = min(4, max(1, saved.playerCount))
         var names = saved.playerNames
-        while names.count < 4 { names.append("Igrač \(names.count + 1)") }
+        while names.count < 4 { names.append("") }
+        names = Array(names.prefix(4)).enumerated().map { index, name in
+            Self.isGeneratedPlayerName(name, number: index + 1) ? "" : name
+        }
         _gameType = State(initialValue: saved.gameType)
         _playerCount = State(initialValue: safeCount)
-        _playerNames = State(initialValue: Array(names.prefix(4)))
+        _playerNames = State(initialValue: names)
         _startingPlayerIndex = State(initialValue: min(saved.startingPlayerIndex, safeCount - 1))
         _doubleOut = State(initialValue: saved.doubleOut)
         _legsToWin = State(initialValue: min(3, max(1, saved.legsToWin)))
@@ -314,7 +432,7 @@ private struct SetupView: View {
                                 ForEach(0..<playerCount, id: \.self) { index in
                                     Text(playAgainstBot && index == 1
                                          ? botDifficulty.botName
-                                         : (playerNames[index].isEmpty ? "Igrač \(index + 1)" : playerNames[index])).tag(index)
+                                         : (playerNames[index].isEmpty ? String(localized: "Igrač \(index + 1)") : playerNames[index])).tag(index)
                                 }
                     }
                     .pickerStyle(.menu)
@@ -398,7 +516,7 @@ private struct SetupView: View {
         let names = (0..<playerCount).map { index in
             playAgainstBot && index == 1
                 ? botDifficulty.botName
-                : clean(playerNames[index], fallback: "Igrač \(index + 1)")
+                : clean(playerNames[index], fallback: String(localized: "Igrač \(index + 1)"))
         }
         SetupPreferencesStore.save(SetupPreferences(
             gameType: gameType,
@@ -417,12 +535,21 @@ private struct SetupView: View {
         return value.isEmpty ? fallback : value
     }
 
+    private static func isGeneratedPlayerName(_ name: String, number: Int) -> Bool {
+        let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let generatedNames = [
+            "Igrač \(number)", "Player \(number)", "Spieler \(number)", "玩家 \(number)", "玩家\(number)"
+        ]
+        return generatedNames.contains { $0.caseInsensitiveCompare(value) == .orderedSame }
+    }
+
 }
 
 private struct HistoryView: View {
     @ObservedObject private var history = MatchHistoryStore.shared
     @Environment(\.dismiss) private var dismiss
     @State private var confirmClear = false
+    var showsCloseButton = true
 
     var body: some View {
         NavigationStack {
@@ -460,8 +587,10 @@ private struct HistoryView: View {
             .background(AppBackground())
             .navigationTitle("Istorija")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Gotovo") { dismiss() }
+                if showsCloseButton {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Gotovo") { dismiss() }
+                    }
                 }
                 if !history.matches.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
@@ -559,7 +688,7 @@ private struct MatchHistoryRow: View {
                             Spacer()
                             Text("\(player.legs)").font(.title3.bold()).monospacedDigit()
                         }
-                        Text("Prosek \(player.average, specifier: "%.1f") · F9 \(player.firstNineAverage ?? 0, specifier: "%.1f") · CO \(player.checkoutPercentage ?? 0, specifier: "%.0f")%")
+                        Text(verbatim: "Average \(localizedDecimal(player.average)) · F9 \(localizedDecimal(player.firstNineAverage ?? 0)) · CO \(localizedPercentage(player.checkoutPercentage ?? 0))")
                             .font(.caption2).foregroundStyle(.secondary)
                         Text("100+ \(player.tonPlus ?? 0) · 140+ \(player.tonFortyPlus ?? 0) · 180 \(player.maximums ?? 0) · CO max \(player.highestCheckout ?? 0)")
                             .font(.caption2).foregroundStyle(.secondary)
@@ -1040,7 +1169,7 @@ private struct PlayerScoreCard: View {
                             .accessibilityLabel("Virtuelni protivnik")
                     }
                 }
-                Text("SET \(player.setCount) · LEG \(player.legs) · AVG \(player.threeDartAverage, specifier: "%.1f") · F9 \(player.firstNineAverage, specifier: "%.1f") · CO \(player.checkoutPercentage, specifier: "%.0f")%")
+                Text(verbatim: "SET \(player.setCount) · LEG \(player.legs) · AVG \(localizedDecimal(player.threeDartAverage)) · F9 \(localizedDecimal(player.firstNineAverage)) · CO \(localizedPercentage(player.checkoutPercentage))")
                     .font(.caption2.bold())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

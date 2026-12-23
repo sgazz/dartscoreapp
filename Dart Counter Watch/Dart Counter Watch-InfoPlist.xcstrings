@@ -5,27 +5,15 @@
       "comment" : "Bundle display name",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dart Counter"
-          }
-        },
         "en" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "Dart Counter"
           }
         },
         "sr" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Dart Counter"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "Dart Counter"
           }
         }
@@ -35,27 +23,15 @@
       "comment" : "Bundle name",
       "extractionState" : "extracted_with_value",
       "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dart Counter Watch"
-          }
-        },
         "en" : {
           "stringUnit" : {
-            "state" : "translated",
+            "state" : "needs_review",
             "value" : "Dart Counter Watch"
           }
         },
         "sr" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Dart Counter Watch"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
             "value" : "Dart Counter Watch"
           }
         }

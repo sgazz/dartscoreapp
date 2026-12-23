@@ -123,6 +123,7 @@ final class IdleTimerManager {
 struct UsabilitySettingsView: View {
     @ObservedObject private var store = UsabilitySettingsStore.shared
     @Environment(\.dismiss) private var dismiss
+    var showsCloseButton = true
 
     var body: some View {
         NavigationStack {
@@ -146,12 +147,24 @@ struct UsabilitySettingsView: View {
                 }
             }
             .navigationTitle("Podešavanja")
-            .toolbar { Button("Gotovo") { dismiss() } }
+            .toolbar {
+                if showsCloseButton { Button("Gotovo") { dismiss() } }
+            }
         }
         .preferredColorScheme(store.preferences.theme.colorScheme)
     }
 
-    private func binding<T>(_ keyPath: WritableKeyPath<UsabilityPreferences, T>) -> Binding<T> {
-        Binding(get: { store.preferences[keyPath: keyPath] }, set: { store.preferences[keyPath: keyPath] = $0 })
+    private func binding<T: Equatable>(_ keyPath: WritableKeyPath<UsabilityPreferences, T>) -> Binding<T> {
+        Binding(
+            get: { store.preferences[keyPath: keyPath] },
+            set: { newValue in
+                // Some controls update while SwiftUI is still reconciling the Form.
+                // Publish on the next main-loop turn to avoid mutating observable state mid-update.
+                DispatchQueue.main.async {
+                    guard store.preferences[keyPath: keyPath] != newValue else { return }
+                    store.preferences[keyPath: keyPath] = newValue
+                }
+            }
+        )
     }
 }

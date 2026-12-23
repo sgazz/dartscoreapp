@@ -47,7 +47,7 @@ struct MatchRecord: Codable, Identifiable {
 
     var shareText: String {
         let outRule = doubleOut ? String(localized: "Double out") : String(localized: "Straight out")
-        let rules = String(localized: "\(gameScore) · \(outRule) · \(legsToWin) lega / \(setsToWin ?? 1) seta")
+        let rules = String(localized: "\(gameScore) · \(outRule) · \(legsToWin) legova / \(setsToWin ?? 1) setova")
         let results = players.map {
             String(localized: "\($0.name): \($0.sets ?? 0) setova, prosek \(String(format: "%.1f", $0.average)), najbolja runda \($0.bestVisit)")
         }.joined(separator: "\n")

@@ -211,6 +211,7 @@ struct PlayerProfilesView: View {
     @State private var statisticsProfile: PlayerProfile?
     @State private var importing = false
     @State private var importError: String?
+    var showsCloseButton = true
 
     var body: some View {
         NavigationStack {
@@ -247,7 +248,9 @@ struct PlayerProfilesView: View {
             }
             .navigationTitle("Profili igrača")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Gotovo") { dismiss() } }
+                if showsCloseButton {
+                    ToolbarItem(placement: .cancellationAction) { Button("Gotovo") { dismiss() } }
+                }
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button("Uvezi", systemImage: "square.and.arrow.down") { importing = true }
                     Button("Novi profil", systemImage: "plus") { showNewProfile = true }
