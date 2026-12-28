@@ -151,14 +151,15 @@ struct MatchExportPreviewView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 16))
                 HStack {
                     shareButton
-                        .buttonStyle(.borderedProminent)
+                        .sportsButton(prominent: true)
                         .frame(maxWidth: .infinity)
                     Button { prepareDownload() } label: {
                         Label("Sačuvaj fajl", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
-                    }.buttonStyle(.bordered)
+                    }.sportsButton()
                 }.controlSize(.large)
             }
             .padding(20)
+            .sportsScreen()
             .navigationTitle(kind.title)
             .toolbar { Button("Gotovo") { dismiss() } }
         }

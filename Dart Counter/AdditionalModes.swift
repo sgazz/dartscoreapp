@@ -101,9 +101,10 @@ struct CricketSetupView: View {
                             }
                             store = CricketStore(names: cleaned)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .sportsButton(prominent: true)
                         .frame(maxWidth: .infinity)
                     }
+                    .sportsScreen()
                     .navigationTitle("Cricket")
                 }
             }
@@ -149,7 +150,7 @@ private struct CricketGameView: View {
                         }
                     }.padding(.horizontal)
                 }
-                Button("Miss") { store.miss() }.buttonStyle(.bordered)
+                Button("Miss") { store.miss() }.sportsButton()
                 Text("Strelica \(store.dartsInTurn + 1) od 3").foregroundStyle(.secondary)
             }.padding(24)
         }
@@ -183,6 +184,7 @@ struct TrainingHubView: View {
                 default: CheckoutPracticeView()
                 }
             }
+            .sportsScreen()
             .navigationTitle("Trening")
             .toolbar { Button("Gotovo") { dismiss() } }
         }
@@ -204,8 +206,8 @@ private struct AroundClockView: View {
                 HStack { aroundButtons }
                 VStack { aroundButtons }
             }
-            .buttonStyle(.borderedProminent).controlSize(.large)
-            Button("Reset") { target = 1; darts = 0; finished = false }.buttonStyle(.bordered)
+            .sportsButton(prominent: true).controlSize(.large)
+            Button("Reset") { target = 1; darts = 0; finished = false }.sportsButton()
             Spacer()
         }.padding().alert("Krug završen sa \(darts) strelica!", isPresented: $finished) { Button("Ponovo") { target = 1; darts = 0 } }
     }
@@ -232,9 +234,9 @@ private struct Bobs27View: View {
                     HStack { bobsButtons }
                     VStack { bobsButtons }
                 }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+                .sportsButton(prominent: true).controlSize(.large)
             }
-            Button("Reset") { target = 1; score = 27; hits = 0; dart = 1 }.buttonStyle(.bordered)
+            Button("Reset") { target = 1; score = 27; hits = 0; dart = 1 }.sportsButton()
             Spacer()
         }.padding()
     }
@@ -259,13 +261,13 @@ private struct CheckoutPracticeView: View {
         VStack(spacing: 20) {
             Text("CHECKOUT").font(.caption.bold()).foregroundStyle(.secondary)
             Text("\(target)").font(.system(size: 90, weight: .black, design: .rounded))
-            Text(CheckoutTable.suggestion(for: target, doubleOut: true) ?? String(localized: "Nema izlaza")).font(.title3).foregroundStyle(DartPalette.cream)
+            Text(CheckoutTable.suggestion(for: target, doubleOut: true) ?? String(localized: "Nema izlaza")).font(.title3).foregroundStyle(DartPalette.green)
             Text("\(completed) od \(attempts) završeno").foregroundStyle(.secondary)
             ViewThatFits {
                 HStack { checkoutButtons }
                 VStack { checkoutButtons }
-            }.buttonStyle(.borderedProminent).controlSize(.large)
-            Button("Novi zadatak") { target = randomCheckout() }.buttonStyle(.bordered)
+            }.sportsButton(prominent: true).controlSize(.large)
+            Button("Novi zadatak") { target = randomCheckout() }.sportsButton()
             Spacer()
         }.padding().onAppear { target = randomCheckout() }
     }
@@ -299,6 +301,7 @@ struct PartyGamesView: View {
                 default: KillerModeView()
                 }
             }
+            .sportsScreen()
             .navigationTitle(["Highscore", "Shanghai", "Killer"][mode])
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Gotovo") { dismiss() } } }
         }
@@ -336,7 +339,7 @@ private struct PartySetup: View {
                     return clean.isEmpty ? String(localized: "Igrač \(index + 1)") : clean
                 })
             }
-            .buttonStyle(.borderedProminent)
+            .sportsButton(prominent: true)
             .frame(maxWidth: .infinity)
         }
     }
@@ -388,8 +391,8 @@ private struct HighscoreGame: View {
                 Text("\(Int(store.value))").font(.system(size: 72, weight: .black, design: .rounded))
                 Slider(value: $store.value, in: 0...180, step: 1).tint(DartPalette.red)
                 Stepper("Rezultat runde: \(Int(store.value))", value: $store.value, in: 0...180, step: 1)
-                Button("Potvrdi rundu") { store.submit() }.buttonStyle(.borderedProminent).controlSize(.large)
-                Button("Nova igra", action: reset).buttonStyle(.bordered)
+                Button("Potvrdi rundu") { store.submit() }.sportsButton(prominent: true).controlSize(.large)
+                Button("Nova igra", action: reset).sportsButton()
             }.padding()
         }
         .alert("Pobednik: \(winner(store.names, store.scores))", isPresented: $store.finished) { Button("Nova igra", action: reset) }
@@ -445,9 +448,9 @@ private struct ShanghaiGame: View {
                     Button("Single") { store.hit(1) }
                     Button("Double") { store.hit(2) }
                     Button("Triple") { store.hit(3) }
-                }.buttonStyle(.borderedProminent)
+                }.sportsButton(prominent: true)
                 Text("Shanghai = Single + Double + Triple u istoj rundi").font(.caption).foregroundStyle(.secondary)
-                Button("Nova igra", action: reset).buttonStyle(.bordered)
+                Button("Nova igra", action: reset).sportsButton()
             }.padding()
         }
         .alert("Pobednik: \(store.winnerIndex.map { store.names[$0] } ?? "")", isPresented: Binding(get: { store.winnerIndex != nil }, set: { _ in })) { Button("Nova igra", action: reset) }
@@ -513,9 +516,9 @@ private struct KillerGame: View {
                         }.padding().background(index == store.active ? DartPalette.red.opacity(0.13) : .gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
                     }.buttonStyle(.plain).disabled(store.lives[index] == 0)
                 }
-                Button("Miss") { store.hit(player: nil) }.buttonStyle(.bordered)
+                Button("Miss") { store.hit(player: nil) }.sportsButton()
                 Text("Strelica \(store.darts + 1) od 3").foregroundStyle(.secondary)
-                Button("Nova igra", action: reset).buttonStyle(.bordered)
+                Button("Nova igra", action: reset).sportsButton()
             }.padding()
         }
         .alert("Pobednik: \(store.winnerIndex.map { store.names[$0] } ?? "")", isPresented: Binding(get: { store.winnerIndex != nil }, set: { _ in })) { Button("Nova igra", action: reset) }

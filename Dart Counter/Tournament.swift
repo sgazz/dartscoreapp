@@ -207,6 +207,7 @@ struct CupRootView: View {
                     CupSetupView()
                 }
             }
+            .sportsScreen()
             .navigationTitle(game == nil ? "Kup" : "Kup duel")
             .toolbar {
                 if game == nil {
@@ -315,14 +316,14 @@ private struct CupBracketView: View {
     private var bracketActions: some View {
         if let champion = tournament.champion {
             Label("Šampion: \(champion.name)", systemImage: "trophy.fill")
-                .font(.title2.bold()).foregroundStyle(DartPalette.cream)
+                .sportsScore(.title2)
         } else if let next = tournament.nextMatch {
             Button("Igraj: \(next.player1?.name ?? "") – \(next.player2?.name ?? "")", systemImage: "play.fill", action: playNext)
-                .buttonStyle(.borderedProminent).tint(DartPalette.red).controlSize(.large)
+                .sportsButton(prominent: true).tint(DartPalette.red).controlSize(.large)
                 .lineLimit(1).minimumScaleFactor(0.7)
         }
         Button("Novi kup", systemImage: "plus.circle", action: newCup)
-            .buttonStyle(.bordered)
+            .sportsButton()
     }
 
     private func roundTitle(_ round: Int, total: Int) -> String {

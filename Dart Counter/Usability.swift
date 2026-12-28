@@ -146,6 +146,7 @@ struct UsabilitySettingsView: View {
                     Text("Kontrole imaju minimalnu visinu od 44 pt i opisne oznake za čitač ekrana.").font(.caption).foregroundStyle(.secondary)
                 }
             }
+            .sportsScreen()
             .navigationTitle("Podešavanja")
             .toolbar {
                 if showsCloseButton { Button("Gotovo") { dismiss() } }

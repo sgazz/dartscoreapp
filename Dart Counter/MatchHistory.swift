@@ -30,6 +30,7 @@ struct MatchPlayerResult: Codable, Identifiable {
     let tonFortyPlus: Int?
     let maximums: Int?
     let highestCheckout: Int?
+    var analytics: MatchAnalytics?
 }
 
 struct MatchRecord: Codable, Identifiable {
@@ -99,6 +100,19 @@ final class MatchHistoryStore: ObservableObject {
         addRecord(game: game, winnerName: game.players[winnerIndex].name, status: .completed)
     }
 
+    func records(for profile: PlayerProfile) -> [MatchRecord] {
+        matches.filter { match in
+            match.players.contains { $0.profileID == profile.id || ($0.profileID == nil && $0.name.caseInsensitiveCompare(profile.name) == .orderedSame) }
+        }
+    }
+
+    func importRecords(_ records: [MatchRecord]) {
+        var ids = Set(matches.map(\.id))
+        matches.append(contentsOf: records.filter { ids.insert($0.id).inserted })
+        matches.sort { $0.playedAt > $1.playedAt }
+        save()
+    }
+
     func addAbandoned(game: GameStore) {
         let hasProgress = game.players.contains { player in
             player.legs > 0 || player.dartsThrown > 0 || player.score != game.gameType.rawValue
@@ -129,10 +143,11 @@ final class MatchHistoryStore: ObservableObject {
                     , sets: $0.setCount
                     , firstNineAverage: $0.firstNineAverage
                     , checkoutPercentage: $0.checkoutPercentage
-                    , tonPlus: $0.tonPlus ?? 0
-                    , tonFortyPlus: $0.tonFortyPlus ?? 0
-                    , maximums: $0.maximums ?? 0
-                    , highestCheckout: $0.highestCheckout ?? 0
+                    , tonPlus: $0.tonPlus ?? ($0.analytics == nil ? nil : 0)
+                    , tonFortyPlus: $0.tonFortyPlus ?? ($0.analytics == nil ? nil : 0)
+                    , maximums: $0.maximums ?? ($0.analytics == nil ? nil : 0)
+                    , highestCheckout: $0.highestCheckout
+                    , analytics: $0.analytics
                 )
             },
             status: status

@@ -52,6 +52,7 @@ struct Player: Identifiable, Equatable, Codable {
     var tonFortyPlus: Int?
     var maximums: Int?
     var highestCheckout: Int?
+    var analytics: MatchAnalytics?
 
     var threeDartAverage: Double {
         guard dartsThrown > 0 else { return 0 }
@@ -108,6 +109,7 @@ struct TurnSnapshot {
     let players: [Player]
     let activePlayerIndex: Int
     let darts: [DartThrow]
+    let selectedMultiplier: DartMultiplier
     let turnStartScore: Int
     let message: String?
     let winnerIndex: Int?
@@ -142,7 +144,8 @@ final class GameStore: ObservableObject {
                 profileID: PlayerProfileStore.shared.profiles.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame })?.id,
                 name: name,
                 botDifficulty: index == 1 ? botDifficulty : nil,
-                score: gameType.rawValue
+                score: gameType.rawValue,
+                analytics: MatchAnalytics()
             )
         }
         self.legStarterIndex = min(max(0, startingPlayerIndex), max(0, playerNames.count - 1))
@@ -246,12 +249,21 @@ final class GameStore: ObservableObject {
     }
 
     func undo() {
+        // Bot turns create their own snapshots while playing automatically. When
+        // the bot has finished, those snapshots sit above the user's last
+        // action, so Undo must skip them instead of replaying the bot turn.
+        while let snapshot = history.last,
+              snapshot.players.indices.contains(snapshot.activePlayerIndex),
+              snapshot.players[snapshot.activePlayerIndex].botDifficulty != nil {
+            history.removeLast()
+        }
         guard let snapshot = history.popLast() else { return }
         transitionTask?.cancel()
         isTransitioning = false
         players = snapshot.players
         activePlayerIndex = snapshot.activePlayerIndex
         darts = snapshot.darts
+        selectedMultiplier = snapshot.selectedMultiplier
         turnStartScore = snapshot.turnStartScore
         message = snapshot.message
         winnerIndex = snapshot.winnerIndex
@@ -268,7 +280,10 @@ final class GameStore: ObservableObject {
         }
         let nextStarter = (legStarterIndex + 1) % players.count
         legStarterIndex = nextStarter
-        for index in players.indices { players[index].score = gameType.rawValue }
+        for index in players.indices {
+            players[index].score = gameType.rawValue
+            players[index].analytics?.currentLegDarts = 0
+        }
         activePlayerIndex = nextStarter
         turnStartScore = gameType.rawValue
         darts = []
@@ -299,6 +314,7 @@ final class GameStore: ObservableObject {
             players[index].tonFortyPlus = 0
             players[index].maximums = 0
             players[index].highestCheckout = 0
+            players[index].analytics = MatchAnalytics()
         }
         activePlayerIndex = legStarterIndex
         turnStartScore = gameType.rawValue
@@ -322,6 +338,7 @@ final class GameStore: ObservableObject {
             players: players,
             activePlayerIndex: activePlayerIndex,
             darts: darts,
+            selectedMultiplier: selectedMultiplier,
             turnStartScore: turnStartScore,
             message: message,
             winnerIndex: winnerIndex
@@ -444,6 +461,10 @@ final class GameStore: ObservableObject {
 
     private func recordVisit(scored: Int, dartsUsed: Int? = nil) {
         let used = dartsUsed ?? darts.count
+        players[activePlayerIndex].analytics?.recordVisit(
+            points: scored, used: used, startingAt: turnStartScore,
+            doubleOut: doubleOut, darts: dartsUsed == nil ? darts : []
+        )
         let previousDarts = players[activePlayerIndex].dartsThrown
         players[activePlayerIndex].totalScored += scored
         players[activePlayerIndex].dartsThrown += used
@@ -461,6 +482,7 @@ final class GameStore: ObservableObject {
     }
 
     private func completeLeg() {
+        players[activePlayerIndex].analytics?.finishLeg()
         players[activePlayerIndex].legs += 1
         if players[activePlayerIndex].legs >= legsToWin {
             players[activePlayerIndex].sets = players[activePlayerIndex].setCount + 1

@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 private func localizedPercentage(_ value: Double) -> String {
     value.formatted(.percent.scale(1).precision(.fractionLength(0)))
@@ -127,7 +130,7 @@ struct ContentView: View {
                     Label("Nova partija", systemImage: "plus")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .sportsButton(prominent: true)
                 .controlSize(.large)
                 .tint(DartPalette.red)
                 .padding()
@@ -180,37 +183,25 @@ private struct WelcomeView: View {
     var profilesAction: (() -> Void)? = nil
 
     @ObservedObject private var history = MatchHistoryStore.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var appeared = false
     @State private var showHistory = false
     @State private var showProfiles = false
+    @State private var showStatistics = false
 
     var body: some View {
-        ZStack {
-            AppBackground()
+        GeometryReader { window in
             ScrollView {
-                #if os(macOS)
-                HStack(alignment: .center, spacing: 36) {
-                    brandPanel.frame(maxWidth: .infinity)
-                    actionPanel.frame(maxWidth: .infinity)
-                }
-                .padding(40)
-                .frame(maxWidth: .infinity, minHeight: 620)
-                #else
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 42) {
-                        brandPanel.frame(maxWidth: 430)
-                        actionPanel.frame(maxWidth: 520)
-                    }
-                    .frame(minWidth: 760)
-                    VStack(spacing: 28) {
-                        brandPanel
-                        actionPanel
-                    }
-                }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 34)
-                .frame(maxWidth: 1040)
-                .frame(maxWidth: .infinity)
-                #endif
+                welcomeLayout
+                    .frame(maxWidth: .infinity, minHeight: window.size.height)
+                    .opacity(appeared ? 1 : 0)
+            }
+        }
+        .background { AppBackground().environment(\.colorScheme, .dark) }
+        .environment(\.colorScheme, .dark)
+        .onAppear {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.24)) {
+                appeared = true
             }
         }
         #if os(iOS) || os(visionOS)
@@ -218,93 +209,142 @@ private struct WelcomeView: View {
         #endif
         .sheet(isPresented: $showHistory) { HistoryView().historySheetSizing() }
         .sheet(isPresented: $showProfiles) { PlayerProfilesView().appSheetSizing() }
+        .sheet(isPresented: $showStatistics) { StatisticsDashboardView().appSheetSizing() }
+    }
+
+    @ViewBuilder
+    private var welcomeLayout: some View {
+        #if os(macOS)
+        HStack(alignment: .center, spacing: 32) {
+            brandPanel.frame(maxWidth: .infinity)
+            actionPanel.frame(maxWidth: .infinity)
+        }
+        .padding(32)
+        #else
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 42) {
+                brandPanel.frame(maxWidth: 430)
+                actionPanel.frame(maxWidth: 520)
+            }
+            .frame(minWidth: 760)
+            VStack(spacing: 18) {
+                brandPanel
+                actionPanel
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.vertical, 20)
+        .frame(maxWidth: 1040)
+        #endif
     }
 
     private var brandPanel: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 12) {
             Image("BrandIcon")
                 .resizable()
                 .scaledToFit()
-                .frame(width: 190, height: 190)
-                .clipShape(RoundedRectangle(cornerRadius: 42, style: .continuous))
-                .shadow(color: DartPalette.red.opacity(0.35), radius: 28, y: 12)
-                .accessibilityLabel("DartScore Ultima")
+                .frame(width: 96, height: 96)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .accessibilityHidden(true)
 
             VStack(spacing: 7) {
-                Text("DARTSCORE ULTIMA")
-                    .font(.system(.largeTitle, design: .rounded, weight: .black))
+                Text("DartScore Ultima")
+                    .font(.system(.title, design: .rounded, weight: .heavy))
+                    .accessibilityAddTraits(.isHeader)
                     .multilineTextAlignment(.center)
                     .minimumScaleFactor(0.72)
                 Text("Rezultat. Trening. Takmičenje.")
-                    .font(.title3.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.85))
                     .multilineTextAlignment(.center)
             }
 
-            HStack(spacing: 10) {
-                statusChip("iCloud", icon: "icloud.fill")
-                statusChip("Apple Watch", icon: "applewatch")
-            }
         }
-        .padding(28)
+        .padding(16)
     }
 
     private var actionPanel: some View {
-        VStack(spacing: 16) {
+        VStack(spacing: 12) {
             if let resumableGame {
-                Button(action: resumeGame) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Label("Nastavi partiju", systemImage: "play.fill").font(.title3.bold())
-                        Text("\(resumableGame.gameType.rawValue) · \(resumableGame.players.map(\.name).joined(separator: " – "))")
-                            .font(.caption).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+                Button(action: feedback(resumeGame)) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        VStack(spacing: 6) {
+                                Label("Nastavi partiju", systemImage: "play.fill")
+                                    .font(.subheadline.bold())
+                                    .padding(.horizontal, 12)
+                                    .frame(minHeight: 44)
+                            .foregroundStyle(.white)
+                            .background(DartPalette.darkRed, in: RoundedRectangle(cornerRadius: 12))
+                            Text(verbatim: "\(resumableGame.gameType.rawValue)")
+                                .font(.caption.bold())
+                                .foregroundStyle(.white.opacity(0.85))
+                        }
+                        .frame(maxWidth: .infinity)
+                        ForEach(resumableGame.players) { player in
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(verbatim: player.name).multilineTextAlignment(.leading)
+                                Spacer(minLength: 8)
+                                Text(player.score, format: .number).bold().monospacedDigit()
+                            }
+                            .font(.subheadline)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 8)
+                    .padding(14)
+                    .background(Color.black.opacity(0.48), in: RoundedRectangle(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(DartPalette.red.opacity(0.65), lineWidth: 1))
+                    .contentShape(RoundedRectangle(cornerRadius: 16))
                 }
-                .buttonStyle(.borderedProminent).tint(DartPalette.green).controlSize(.large)
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
             }
 
-            Button(action: newGame) {
-                Label("Nova partija", systemImage: "scope")
-                    .font(.title3.bold())
-                    .frame(maxWidth: .infinity).padding(.vertical, 8)
-            }
-            .buttonStyle(.borderedProminent).tint(DartPalette.red).controlSize(.large)
+            newGameButton.sportsButton(prominent: resumableGame == nil)
+                .tint(resumableGame == nil ? DartPalette.green : .white)
 
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                 welcomeAction("Profili", icon: "person.crop.circle", action: { profilesAction?() ?? { showProfiles = true }() })
                 welcomeAction("Istorija", icon: "clock.arrow.circlepath", action: { historyAction?() ?? { showHistory = true }() })
-                welcomeAction("Statistika", icon: "chart.xyaxis.line", action: { profilesAction?() ?? { showProfiles = true }() })
+                welcomeAction("Statistika", icon: "chart.xyaxis.line", action: { showStatistics = true })
                 welcomeAction("Podešavanja", icon: "gearshape", action: settings)
             }
 
+            Divider()
             HStack {
                 Label("Odigrane partije", systemImage: "checkmark.seal.fill")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.white.opacity(0.85))
                 Spacer()
-                Text("\(history.matches.count)").font(.title2.bold()).monospacedDigit()
+                Text("\(history.matches.count)").font(.subheadline.bold()).monospacedDigit()
             }
-            .padding(16)
-            .background(.black.opacity(0.14), in: RoundedRectangle(cornerRadius: 16))
+            .font(.caption)
         }
-        .padding(24)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(.white.opacity(0.08)))
+        .padding(18)
+        .sportsSurface(radius: 20)
+    }
+
+    private var newGameButton: some View {
+        Button(action: feedback(newGame)) {
+            Label("Nova partija", systemImage: "plus")
+                .font(.headline)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+        }
+        .controlSize(.large)
     }
 
     private func welcomeAction(_ title: LocalizedStringKey, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button(action: feedback(action)) {
             Label(title, systemImage: icon)
-                .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 46)
+                .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
         }
-        .buttonStyle(.bordered)
+        .sportsButton(prominent: false)
     }
 
-    private func statusChip(_ title: String, icon: String) -> some View {
-        Label(title, systemImage: icon)
-            .font(.caption.bold()).foregroundStyle(.secondary)
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(.thinMaterial, in: Capsule())
+    private func feedback(_ action: @escaping () -> Void) -> () -> Void {
+        {
+            FeedbackManager.shared.play(.selection)
+            action()
+        }
     }
 }
 
@@ -391,7 +431,7 @@ private struct SetupView: View {
                                 .labelStyle(.iconOnly)
                         }
                         .toggleStyle(.button)
-                        .buttonStyle(.bordered)
+                        .sportsButton()
                         .accessibilityLabel("Virtuelni protivnik")
                                 .tint(DartPalette.red)
                                 .onChange(of: playAgainstBot) { _, enabled in
@@ -475,12 +515,12 @@ private struct SetupView: View {
                                 .frame(maxWidth: .infinity)
                         .padding(.vertical, 8)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .sportsButton(prominent: true)
                         .tint(DartPalette.red)
                         .controlSize(.large)
             }
             .padding(16)
-            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 22))
+            .sportsSurface(radius: 22)
             .frame(maxWidth: 560)
         }
         .padding(14)
@@ -507,7 +547,7 @@ private struct SetupView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 46)
         }
-        .buttonStyle(.bordered)
+        .sportsButton()
         .accessibilityLabel(Text(title))
         .help(title)
     }
@@ -736,6 +776,14 @@ struct GameView: View {
     @State private var remainingScore = ""
     @State private var checkoutDisplay: CheckoutDisplay = .text
 
+    private var showsCheckoutBoardOption: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom != .phone
+        #else
+        true
+        #endif
+    }
+
     var body: some View {
         ZStack {
             AppBackground()
@@ -845,16 +893,14 @@ struct GameView: View {
             if let hint = store.checkoutHint {
                 VStack(spacing: 12) {
                     HStack {
-                        Image(systemName: "lightbulb.fill").foregroundStyle(DartPalette.cream)
+                        Image(systemName: "lightbulb.fill").foregroundStyle(DartPalette.green)
                         Text("CHECKOUT").font(.caption2.bold()).foregroundStyle(.secondary)
                         Spacer()
-                        Picker("Prikaz checkouta", selection: $checkoutDisplay) {
-                            ForEach(CheckoutDisplay.allCases) { Text($0.title).tag($0) }
+                        if showsCheckoutBoardOption {
+                            checkoutDisplayPicker.frame(maxWidth: 190)
                         }
-                        .pickerStyle(.segmented)
-                        .frame(maxWidth: 190)
                     }
-                    if checkoutDisplay == .text {
+                    if !showsCheckoutBoardOption || checkoutDisplay == .text {
                         Text(hint)
                             .font(.headline.monospacedDigit())
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -863,12 +909,12 @@ struct GameView: View {
                     }
                 }
                 .padding(14)
-                .background(DartPalette.cream.opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
+                .background(DartPalette.green.opacity(0.10), in: RoundedRectangle(cornerRadius: 16))
             }
             Spacer(minLength: 0)
         }
         .padding(18)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 22))
+        .sportsSurface(radius: 22)
     }
 
     private var compactGameLayout: some View {
@@ -911,24 +957,30 @@ struct GameView: View {
 
             if let hint = store.checkoutHint {
                 HStack(spacing: 8) {
-                    Image(systemName: "lightbulb.fill").foregroundStyle(DartPalette.cream)
-                    if checkoutDisplay == .text {
+                    Image(systemName: "lightbulb.fill").foregroundStyle(DartPalette.green)
+                    if !showsCheckoutBoardOption || checkoutDisplay == .text {
                         Text(hint).font(.subheadline.monospacedDigit().bold()).lineLimit(1)
                     } else {
                         CheckoutDartboardView(hint: hint).frame(maxHeight: 150)
                     }
                     Spacer(minLength: 4)
-                    Picker("Prikaz checkouta", selection: $checkoutDisplay) {
-                        ForEach(CheckoutDisplay.allCases) { Text($0.title).tag($0) }
+                    if showsCheckoutBoardOption {
+                        checkoutDisplayPicker.labelsHidden().frame(width: 106)
                     }
-                    .labelsHidden().pickerStyle(.segmented).frame(width: 106)
                 }
                 .padding(.horizontal, 10).padding(.vertical, 7)
-                .background(DartPalette.cream.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+                .background(DartPalette.green.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
             }
         }
         .padding(10)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18))
+        .sportsSurface(radius: 18)
+    }
+
+    private var checkoutDisplayPicker: some View {
+        Picker("Prikaz checkouta", selection: $checkoutDisplay) {
+            ForEach(CheckoutDisplay.allCases) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
     }
 
     private func inputPanel(compact: Bool) -> some View {
@@ -949,7 +1001,7 @@ struct GameView: View {
             }
         }
         .padding(compact ? 10 : 18)
-        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: compact ? 18 : 22))
+        .sportsSurface(radius: compact ? 18 : 22)
         .disabled(store.isTransitioning || store.isBotTurn)
     }
 
@@ -1027,7 +1079,7 @@ struct GameView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 11)
             }
-            .buttonStyle(.borderedProminent)
+            .sportsButton(prominent: true)
             .tint(DartPalette.green)
         }
     }
@@ -1086,7 +1138,7 @@ struct GameView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 11)
             }
-            .buttonStyle(.borderedProminent)
+            .sportsButton(prominent: true)
             .tint(DartPalette.green)
         }
     }
@@ -1249,21 +1301,6 @@ private struct SectionTitle: View {
     let text: LocalizedStringKey
     init(_ text: LocalizedStringKey) { self.text = text }
     var body: some View { Text(text).font(.caption.bold()).foregroundStyle(.secondary) }
-}
-
-struct AppBackground: View {
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        LinearGradient(
-            colors: colorScheme == .dark
-                ? [DartPalette.ink, DartPalette.darkRed.opacity(0.48)]
-                : [DartPalette.offWhite, DartPalette.cream.opacity(0.52)],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-        .ignoresSafeArea()
-    }
 }
 
 private extension View {

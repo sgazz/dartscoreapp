@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 struct DartboardHit: Equatable {
     let segment: Int
@@ -68,7 +71,7 @@ struct CheckoutTarget: Hashable, Identifiable {
     }
 }
 
-private struct CheckoutMask: Shape {
+struct CheckoutMask: Shape {
     let targets: [CheckoutTarget]
 
     func path(in rect: CGRect) -> Path {
@@ -123,6 +126,44 @@ private struct CheckoutMask: Shape {
     }
 }
 
+#if os(iOS)
+private struct CheckoutSpotlight: View {
+    let target: CheckoutTarget?
+    let size: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var artwork: some View {
+        Image("DartBoard")
+            .resizable().interpolation(.high).scaledToFit()
+            .frame(width: size, height: size)
+    }
+
+    var body: some View {
+        artwork.overlay {
+            ZStack {
+                artwork
+                    .saturation(0.55)
+                    .brightness(-0.15)
+                    // Keep the printed numbers and the outer surround at full contrast.
+                    .mask { Circle().frame(width: size * 0.766, height: size * 0.766) }
+                    .opacity(target == nil ? 0 : 1)
+
+                if let target {
+                    artwork
+                        .brightness(0.12)
+                        .mask(CheckoutMask(targets: [target]))
+                        .shadow(color: .white.opacity(0.24), radius: 4)
+                        .id(target)
+                        .transition(.asymmetric(insertion: .opacity, removal: .identity))
+                }
+            }
+            .allowsHitTesting(false)
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: target)
+    }
+}
+#endif
+
 struct CheckoutDartboardView: View {
     let hint: String
     private var targets: [CheckoutTarget] { CheckoutTarget.route(from: hint) }
@@ -132,17 +173,15 @@ struct CheckoutDartboardView: View {
             GeometryReader { proxy in
                 let size = min(proxy.size.width, proxy.size.height)
                 ZStack {
-                    Image("DartBoard")
-                        .resizable().interpolation(.high).scaledToFit()
-                        .saturation(0).brightness(-0.28).opacity(0.58)
-                        .frame(width: size, height: size)
-                    Image("DartBoard")
-                        .resizable().interpolation(.high).scaledToFit()
-                        .frame(width: size, height: size)
-                        .mask(CheckoutMask(targets: targets))
-                    CheckoutMask(targets: targets)
-                        .stroke(DartPalette.gold, lineWidth: max(1.5, size * 0.005))
-                        .shadow(color: DartPalette.gold.opacity(0.8), radius: 4)
+                    #if os(iOS)
+                    if UIDevice.current.userInterfaceIdiom == .phone {
+                        CheckoutSpotlight(target: targets.first, size: size)
+                    } else {
+                        legacyArtwork(size: size)
+                    }
+                    #else
+                    legacyArtwork(size: size)
+                    #endif
                 }
                 .frame(width: size, height: size)
                 .clipShape(Circle())
@@ -159,9 +198,25 @@ struct CheckoutDartboardView: View {
                         Text(target.label).font(.headline.monospacedDigit())
                     }
                     .padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(DartPalette.gold.opacity(0.13), in: Capsule())
+                    .background(DartPalette.green.opacity(0.13), in: Capsule())
                 }
             }
+        }
+    }
+
+    private func legacyArtwork(size: CGFloat) -> some View {
+        ZStack {
+            Image("DartBoard")
+                .resizable().interpolation(.high).scaledToFit()
+                .saturation(0).brightness(-0.28).opacity(0.58)
+                .frame(width: size, height: size)
+            Image("DartBoard")
+                .resizable().interpolation(.high).scaledToFit()
+                .frame(width: size, height: size)
+                .mask(CheckoutMask(targets: targets))
+            CheckoutMask(targets: targets)
+                .stroke(DartPalette.green, lineWidth: max(1.5, size * 0.005))
+                .shadow(color: DartPalette.green.opacity(0.8), radius: 4)
         }
     }
 }
@@ -180,17 +235,13 @@ struct DartboardInputView: View {
                 Spacer()
                 Text(lastHit?.label ?? "—")
                     .font(.headline.monospacedDigit())
-                    .foregroundStyle(lastHit?.score == 0 ? Color.secondary : DartPalette.cream)
+                    .foregroundStyle(lastHit?.score == 0 ? Color.secondary : DartPalette.green)
             }
 
             GeometryReader { proxy in
                 let size = min(proxy.size.width, proxy.size.height)
                 ZStack {
-                    Image("DartBoard")
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFit()
-                        .frame(width: size, height: size)
+                    boardArtwork(size: size)
                         .clipShape(Circle())
 
                     if let lastHit {
@@ -221,5 +272,25 @@ struct DartboardInputView: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
+    }
+
+    @ViewBuilder
+    private func boardArtwork(size: CGFloat) -> some View {
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            let hint = store.winnerIndex == nil ? store.checkoutHint : nil
+            CheckoutSpotlight(target: hint.flatMap { CheckoutTarget.route(from: $0).first }, size: size)
+        } else {
+            originalArtwork(size: size)
+        }
+        #else
+        originalArtwork(size: size)
+        #endif
+    }
+
+    private func originalArtwork(size: CGFloat) -> some View {
+        Image("DartBoard")
+            .resizable().interpolation(.high).scaledToFit()
+            .frame(width: size, height: size)
     }
 }

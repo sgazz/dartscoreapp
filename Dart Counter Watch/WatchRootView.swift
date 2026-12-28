@@ -16,6 +16,7 @@ struct WatchRootView: View {
                     scoreboard
                 }
             }
+            .background(WatchPalette.background.ignoresSafeArea())
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(remoteMode ? "Prikaz" : "Remote", systemImage: remoteMode ? "eye.fill" : "digitalcrown.horizontal.arrow.counterclockwise") {
@@ -61,7 +62,7 @@ struct WatchRootView: View {
                 if let hint = store.checkoutHint {
                     Text(hint)
                         .font(.system(.headline, design: .rounded, weight: .bold))
-                        .foregroundStyle(WatchPalette.cream)
+                        .foregroundStyle(WatchPalette.green)
                         .minimumScaleFactor(0.65)
                         .lineLimit(1)
                 } else {
@@ -79,7 +80,7 @@ struct WatchRootView: View {
     private var visitEntry: some View {
         ScrollView {
             VStack(spacing: 8) {
-                HStack { Text("REMOTE").font(.caption2.bold()).foregroundStyle(WatchPalette.cream); Spacer(); Text(store.activePlayer?.name ?? "").font(.caption).foregroundStyle(.secondary) }
+                HStack { Text("REMOTE").font(.caption2.bold()).foregroundStyle(.secondary); Spacer(); Text(store.activePlayer?.name ?? "").font(.caption).foregroundStyle(.secondary) }
                 Text("\(Int(store.visitTotal))").font(.system(size: 42, weight: .black, design: .rounded)).monospacedDigit()
                     .focusable()
                     .digitalCrownRotation($store.visitTotal, from: 0, through: 180, by: 1, sensitivity: .medium, isContinuous: false, isHapticFeedbackEnabled: true)
@@ -90,7 +91,7 @@ struct WatchRootView: View {
                 if store.doubleOut && Int(store.visitTotal) == store.activePlayer?.score {
                     Toggle("Double", isOn: $store.finishedOnDouble).font(.caption)
                 }
-                Button("Pošalji") { store.sendVisit() }.buttonStyle(.borderedProminent).tint(WatchPalette.green)
+                WatchPalette.sendStyle(Button("Pošalji") { store.sendVisit() })
                 if let status = store.status { Text(status).font(.caption2).foregroundStyle(.secondary) }
             }
         }
