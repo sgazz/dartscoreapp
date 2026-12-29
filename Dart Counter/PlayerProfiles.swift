@@ -21,6 +21,7 @@ struct PlayerProfile: nonisolated Codable, Identifiable, Hashable {
     let createdAt: Date
     var avatarSymbol: String? = "person.fill"
     var photoData: Data?
+    var logoData: Data?
 }
 
 struct PlayerProfileFile: nonisolated Codable {
@@ -110,22 +111,23 @@ final class PlayerProfileStore: ObservableObject {
     }
 
     @discardableResult
-    func add(name: String, colorIndex: Int, avatarSymbol: String, photoData: Data?) -> Bool {
+    func add(name: String, colorIndex: Int, avatarSymbol: String, photoData: Data?, logoData: Data? = nil) -> Bool {
         let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canUseName(cleaned) else { return false }
-        profiles.append(PlayerProfile(id: UUID(), name: cleaned, colorIndex: colorIndex, createdAt: Date(), avatarSymbol: avatarSymbol, photoData: photoData))
+        profiles.append(PlayerProfile(id: UUID(), name: cleaned, colorIndex: colorIndex, createdAt: Date(), avatarSymbol: avatarSymbol, photoData: photoData, logoData: logoData))
         sortAndSave()
         return true
     }
 
     @discardableResult
-    func update(_ profile: PlayerProfile, name: String, colorIndex: Int, avatarSymbol: String, photoData: Data?) -> Bool {
+    func update(_ profile: PlayerProfile, name: String, colorIndex: Int, avatarSymbol: String, photoData: Data?, logoData: Data? = nil) -> Bool {
         let cleaned = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canUseName(cleaned, excluding: profile.id), let index = profiles.firstIndex(where: { $0.id == profile.id }) else { return false }
         profiles[index].name = cleaned
         profiles[index].colorIndex = colorIndex
         profiles[index].avatarSymbol = avatarSymbol
         profiles[index].photoData = photoData
+        profiles[index].logoData = logoData
         sortAndSave()
         return true
     }
@@ -137,6 +139,12 @@ final class PlayerProfileStore: ObservableObject {
         profiles.append(profile)
         sortAndSave()
         return true
+    }
+
+    func setPhoto(_ data: Data?, for id: UUID) {
+        guard let index = profiles.firstIndex(where: { $0.id == id }) else { return }
+        profiles[index].photoData = data
+        save()
     }
 
     func delete(id: UUID) {
@@ -203,16 +211,16 @@ struct ProfileAvatarView: View {
     }
 }
 
-private enum ProfileImageProcessor {
-    static func thumbnail(from data: Data) -> Data? {
+enum ProfileImageProcessor {
+    static func thumbnail(from data: Data, logo: Bool = false) -> Data? {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: 256
+                kCGImageSourceThumbnailMaxPixelSize: logo ? 128 : 256
               ] as CFDictionary),
               let output = CFDataCreateMutable(nil, 0),
-              let destination = CGImageDestinationCreateWithData(output, UTType.jpeg.identifier as CFString, 1, nil) else { return nil }
+              let destination = CGImageDestinationCreateWithData(output, (logo ? UTType.png : UTType.jpeg).identifier as CFString, 1, nil) else { return nil }
         CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.68] as CFDictionary)
         guard CGImageDestinationFinalize(destination) else { return nil }
         return output as Data
@@ -242,7 +250,7 @@ struct PlayerProfilesView: View {
                             HStack(spacing: 12) {
                                 ProfileAvatarView(profile: profile, size: 50)
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(profile.name).font(.headline)
+                                    HStack { Text(profile.name).font(.headline); PlayerLogo(data: profile.logoData, size: 36) }
                                     let summary = MatchHistoryStore.shared.statisticsSummary(for: profile)
                                     Text("\(summary.matches) mečeva")
                                         .font(.caption).foregroundStyle(.secondary)
@@ -256,15 +264,13 @@ struct PlayerProfilesView: View {
                                     .tint(DartPalette.green)
                                 }
                                 Spacer()
-                                Menu {
-                                    Button("Statistika", systemImage: "chart.xyaxis.line") { statisticsProfile = profile }
-                                    Button("Uredi", systemImage: "pencil") { editorProfile = profile }
-                                    Button("Podeli profil", systemImage: "square.and.arrow.up") { exportProfile = profile }
-                                    Divider()
-                                    Button("Obriši", systemImage: "trash", role: .destructive) { profileToDelete = profile }
-                                } label: {
-                                    Image(systemName: "ellipsis.circle").font(.title3)
+                                Button(role: .destructive) { profileToDelete = profile } label: {
+                                    Label("Obriši profil", systemImage: "trash")
+                                        .labelStyle(.iconOnly).frame(width: 44, height: 44)
+                                        .contentShape(Rectangle())
                                 }
+                                .buttonStyle(.borderless)
+                                .accessibilityValue(Text(profile.name))
                             }
                             .contentShape(Rectangle())
                             .padding(.vertical, 6)
@@ -314,11 +320,14 @@ struct PlayerProfilesView: View {
         .alert("Uvoz profila", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
             Button("U redu") { importError = nil }
         } message: { Text(importError ?? "") }
-        .confirmationDialog("Obrisati profil?", item: $profileToDelete) { profile in
-            Button("Obriši (profile.name)", role: .destructive) { store.delete(id: profile.id) }
+        .alert("Obrisati profil?", isPresented: Binding(
+            get: { profileToDelete != nil },
+            set: { if !$0 { profileToDelete = nil } }
+        ), presenting: profileToDelete) { profile in
+            Button("Obriši profil", role: .destructive) { store.delete(id: profile.id) }
             Button("Otkaži", role: .cancel) {}
         } message: { profile in
-            Text("Istorija mečeva ovog profila će ostati sačuvana.")
+            Text("Profil: \(profile.name)\nIstorija ostaje sačuvana. Karijera i prilozi ostaju na uređaju. Za ponovni pristup karijeri pre brisanja sačuvaj profil putem opcije Podeli profil, pa ga kasnije uvezi.")
         }
     }
 }
@@ -330,6 +339,10 @@ private struct ProfileEditorView: View {
     @State private var colorIndex: Int
     @State private var avatarSymbol: String
     @State private var photoData: Data?
+    @State private var logoData: Data?
+    @State private var logoItem: PhotosPickerItem?
+    @State private var logoFile = false
+    @State private var logoError = false
     @State private var photoItem: PhotosPickerItem?
     @State private var nameError: String?
 
@@ -338,6 +351,7 @@ private struct ProfileEditorView: View {
         _name = State(initialValue: profile?.name ?? "")
         _colorIndex = State(initialValue: profile?.colorIndex ?? 0)
         _avatarSymbol = State(initialValue: profile?.avatarSymbol ?? "person.fill")
+        _logoData = State(initialValue: profile?.logoData)
         _photoData = State(initialValue: profile?.photoData)
     }
 
@@ -381,7 +395,35 @@ private struct ProfileEditorView: View {
                         Button("Ukloni fotografiju", systemImage: "xmark.circle", role: .destructive) { photoData = nil }
                     }
                 }
+                Section("Dart logo") {
+                    PlayerLogo(data: logoData, size: 96)
+                    PhotosPicker(selection: $logoItem, matching: .images) {
+                        Label("Logo iz fotografija", systemImage: "photo")
+                    }
+                    Button("Logo iz datoteke", systemImage: "folder") { logoFile = true }
+                    if logoData != nil {
+                        Button("Ukloni logo", role: .destructive) { logoData = nil }
+                    }
+                }
             }
+            .fileImporter(isPresented: $logoFile, allowedContentTypes: [.image]) { result in
+                do {
+                    let url = try result.get()
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    try chooseLogo(Data(contentsOf: url, options: .mappedIfSafe))
+                } catch { logoError = true }
+            }
+            .task(id: logoItem) {
+                guard let item = logoItem else { return }
+                defer { if item == logoItem { logoItem = nil } }
+                do {
+                    guard let data = try await item.loadTransferable(type: Data.self) else { throw CocoaError(.fileReadCorruptFile) }
+                    try Task.checkCancellation()
+                    try chooseLogo(data)
+                } catch { if !Task.isCancelled { logoError = true } }
+            }
+            .alert("Logo nije moguće učitati.", isPresented: $logoError) {}
             .sportsScreen()
             .navigationTitle(profile == nil ? "Novi profil" : "Uredi profil")
             .toolbar {
@@ -390,12 +432,12 @@ private struct ProfileEditorView: View {
                     Button("Sačuvaj") {
                         let saved: Bool
                         if let profile {
-                            saved = PlayerProfileStore.shared.update(profile, name: name, colorIndex: colorIndex, avatarSymbol: avatarSymbol, photoData: photoData)
+                            saved = PlayerProfileStore.shared.update(profile, name: name, colorIndex: colorIndex, avatarSymbol: avatarSymbol, photoData: photoData, logoData: logoData)
                         } else {
-                            saved = PlayerProfileStore.shared.add(name: name, colorIndex: colorIndex, avatarSymbol: avatarSymbol, photoData: photoData)
+                            saved = PlayerProfileStore.shared.add(name: name, colorIndex: colorIndex, avatarSymbol: avatarSymbol, photoData: photoData, logoData: logoData)
                         }
                         if saved { dismiss() } else { nameError = String(localized: "Profil sa ovim imenom već postoji.") }
-                    }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }.disabled(logoItem != nil || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
             .alert("Ime profila", isPresented: Binding(get: { nameError != nil }, set: { if !$0 { nameError = nil } })) {
@@ -410,8 +452,13 @@ private struct ProfileEditorView: View {
         }
     }
 
+    private func chooseLogo(_ data: Data) throws {
+        guard let png = ProfileImageProcessor.thumbnail(from: data, logo: true) else { throw CocoaError(.fileReadCorruptFile) }
+        logoData = png
+    }
+
     private var previewProfile: PlayerProfile {
-        PlayerProfile(id: profile?.id ?? UUID(), name: name, colorIndex: colorIndex, createdAt: profile?.createdAt ?? Date(), avatarSymbol: avatarSymbol, photoData: photoData)
+        PlayerProfile(id: profile?.id ?? UUID(), name: name, colorIndex: colorIndex, createdAt: profile?.createdAt ?? Date(), avatarSymbol: avatarSymbol, photoData: photoData, logoData: logoData)
     }
 }
 
@@ -425,6 +472,7 @@ private struct ProfileExportPreview: View {
             VStack(spacing: 22) {
                 Text("PREGLED SADRŽAJA").font(.caption.bold()).foregroundStyle(.secondary)
                 ProfileAvatarView(profile: profile, size: 128)
+                PlayerLogo(data: profile.logoData, size: 72)
                 Text(profile.name).font(.largeTitle.bold())
                 VStack(alignment: .leading, spacing: 10) {
                     Label("Ime, avatar i izabrana boja", systemImage: "person.text.rectangle")
@@ -450,5 +498,21 @@ private struct ProfileExportPreview: View {
             .toolbar { Button("Gotovo") { dismiss() } }
         }
         .fileExporter(isPresented: $saving, document: PlayerProfileDocument(profile: profile, matches: MatchHistoryStore.shared.records(for: profile)), contentType: .dartPlayerProfile, defaultFilename: "\(profile.name).dartprofile") { _ in }
+    }
+}
+
+struct PlayerLogo: View {
+    let data: Data?
+    let size: CGFloat
+
+    var body: some View {
+        if let data, let source = CGImageSourceCreateWithData(data as CFData, nil),
+           let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: 128
+           ] as CFDictionary) {
+            Image(image, scale: 1, label: Text("Dart logo"))
+                .resizable().scaledToFit().frame(width: size, height: size)
+        }
     }
 }

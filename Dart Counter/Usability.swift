@@ -141,6 +141,7 @@ struct UsabilitySettingsView: View {
                         ForEach(AppTheme.allCases) { Text($0.title).tag($0) }
                     }.pickerStyle(.segmented)
                 }
+                BackupSection()
                 Section("PRISTUPAČNOST") {
                     Label("Podržani su VoiceOver i Dynamic Type", systemImage: "accessibility")
                     Text("Kontrole imaju minimalnu visinu od 44 pt i opisne oznake za čitač ekrana.").font(.caption).foregroundStyle(.secondary)
