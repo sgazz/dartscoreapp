@@ -12,6 +12,7 @@ struct LocalBackup: Codable {
     var setup: SetupPreferences?
     var game: SavedGame?
     var cup: CupTournament?
+    var modeResults: [ModeResult]?
 
     static let fields = ["nickname", "club", "country"]
     static func capture() throws -> Self {
@@ -30,12 +31,13 @@ struct LocalBackup: Codable {
         }
         return Self(profiles: players, matches: MatchHistoryStore.shared.matches, career: store.entries,
                     attachments: media, cards: cards, settings: UsabilitySettingsStore.shared.preferences,
-                    setup: SetupPreferencesStore.load(), game: ActiveGameStore.load(), cup: CupTournamentStore.shared.tournament)
+                    setup: SetupPreferencesStore.load(), game: ActiveGameStore.load(), cup: CupTournamentStore.shared.tournament,
+                    modeResults: ModeResults.shared.entries)
     }
 
     func validate() throws {
         let files = career.flatMap { $0.attachments ?? [] }
-        guard version == 1, career.allSatisfy(\.valid),
+        guard modeResults?.allSatisfy(\.valid) != false, version == 1, career.allSatisfy(\.valid),
               Set(career.map(\.id)).count == career.count,
               Set(profiles.map(\.id)).count == profiles.count,
               Set(matches.map(\.id)).count == matches.count,
@@ -95,6 +97,7 @@ struct LocalBackup: Codable {
             }
         }
         MatchHistoryStore.shared.importRecords(matches)
+        if let modeResults { ModeResults.shared.merge(modeResults) }
         UsabilitySettingsStore.shared.preferences = settings
         if let setup { SetupPreferencesStore.save(setup) }
         if let game, ActiveGameStore.load() == nil {

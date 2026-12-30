@@ -4,6 +4,7 @@ import Combine
 struct CupParticipant: Codable, Identifiable, Hashable {
     let id: UUID
     let name: String
+    var profileID: UUID?
 }
 
 struct CupMatch: Codable, Identifiable {
@@ -15,6 +16,23 @@ struct CupMatch: Codable, Identifiable {
     var winner: CupParticipant?
 
     var isReady: Bool { player1 != nil && player2 != nil && winner == nil }
+}
+
+enum CupSnapshot {
+    private static func key(_ id: UUID) -> String { "dart-counter.duel." + id.uuidString }
+
+    static func save(_ snapshot: SavedGame, for id: UUID) {
+        if let data = try? JSONEncoder().encode(snapshot) {
+            UserDefaults.standard.set(data, forKey: key(id))
+        }
+    }
+
+    static func load(_ id: UUID) -> SavedGame? {
+        guard let data = UserDefaults.standard.data(forKey: key(id)) else { return nil }
+        return try? JSONDecoder().decode(SavedGame.self, from: data)
+    }
+
+    static func remove(_ id: UUID) { UserDefaults.standard.removeObject(forKey: key(id)) }
 }
 
 struct CupTournament: Codable, Identifiable {
@@ -43,7 +61,13 @@ final class CupTournamentStore: ObservableObject {
     private let key = "dart-counter.cup.v1"
     private var observer: AnyCancellable?
 
-    private init() {
+    private let results: ModeResults
+    private let persistent: Bool
+
+    init(results: ModeResults? = nil) {
+        self.results = results ?? .shared
+        persistent = results == nil
+        guard persistent else { return }
         reload()
         observer = NotificationCenter.default.publisher(for: .dartICloudDataDidChange)
             .receive(on: DispatchQueue.main)
@@ -53,8 +77,10 @@ final class CupTournamentStore: ObservableObject {
             }
     }
 
-    func create(names: [String], gameType: GameType, doubleOut: Bool, legsToWin: Int, setsToWin: Int) {
-        let players = names.map { CupParticipant(id: UUID(), name: $0) }
+    func create(names: [String], gameType: GameType, doubleOut: Bool, legsToWin: Int, setsToWin: Int, profiles: [UUID?] = []) {
+        let players = names.enumerated().map { index, name in
+            CupParticipant(id: UUID(), name: name, profileID: profiles.indices.contains(index) ? profiles[index] : nil)
+        }
         var bracketSize = 2
         while bracketSize < players.count { bracketSize *= 2 }
         let firstRoundMatches = bracketSize / 2
@@ -81,7 +107,7 @@ final class CupTournamentStore: ObservableObject {
         save()
     }
 
-    func gameForNextMatch() -> GameStore? {
+    func activateNextMatch() -> CupMatch? {
         guard var cup = tournament else { return nil }
         let match: CupMatch?
         if let activeID = cup.activeMatchID {
@@ -92,14 +118,24 @@ final class CupTournamentStore: ObservableObject {
             tournament = cup
             save()
         }
-        guard let match, let first = match.player1, let second = match.player2 else { return nil }
-        return GameStore(gameType: cup.gameType, playerNames: [first.name, second.name], doubleOut: cup.doubleOut, legsToWin: cup.legsToWin, setsToWin: cup.setsToWin, startingPlayerIndex: 0)
+        return match
+    }
+
+    func gameForNextMatch() -> GameStore? {
+        guard let match = activateNextMatch(), let cup = tournament,
+              let first = match.player1, let second = match.player2 else { return nil }
+        if usesFullScreens, let saved = CupSnapshot.load(match.id),
+           let resumed = GameStore(saved: saved, cupMatchID: match.id) {
+            return resumed
+        }
+        return GameStore(gameType: cup.gameType, playerNames: [first.name, second.name], doubleOut: cup.doubleOut, legsToWin: cup.legsToWin, setsToWin: cup.setsToWin, startingPlayerIndex: 0, cupMatchID: usesFullScreens ? match.id : nil)
     }
 
     func completeActiveMatch(winnerName: String) {
         guard var cup = tournament, let activeID = cup.activeMatchID else { return }
         if var thirdPlace = cup.thirdPlaceMatch, thirdPlace.id == activeID {
             guard let winner = [thirdPlace.player1, thirdPlace.player2].compactMap({ $0 }).first(where: { $0.name.caseInsensitiveCompare(winnerName) == .orderedSame }) else { return }
+            record(duel: thirdPlace, winner: winner, cup: cup)
             thirdPlace.winner = winner
             cup.thirdPlaceMatch = thirdPlace
             cup.activeMatchID = nil
@@ -111,20 +147,31 @@ final class CupTournamentStore: ObservableObject {
             guard let matchIndex = cup.rounds[roundIndex].firstIndex(where: { $0.id == activeID }) else { continue }
             let match = cup.rounds[roundIndex][matchIndex]
             guard let winner = [match.player1, match.player2].compactMap({ $0 }).first(where: { $0.name.caseInsensitiveCompare(winnerName) == .orderedSame }) else { return }
+            record(duel: match, winner: winner, cup: cup)
             cup.rounds[roundIndex][matchIndex].winner = winner
             cup.activeMatchID = nil
             tournament = cup
             advance(winner, fromRound: roundIndex, position: match.position)
             resolveByes()
             updateThirdPlaceMatch()
+            if let summary = tournament?.standings() { results.add(summary) }
             save()
             return
         }
     }
 
+    private func record(duel: CupMatch, winner: CupParticipant, cup: CupTournament) {
+        guard let first = duel.player1, let second = duel.player2 else { return }
+        let players = [first, second].map {
+            ModePlayer(name: $0.name, profileID: $0.profileID, won: $0.id == winner.id)
+        }
+        results.add(ModeResult(id: duel.id, mode: .duel, players: players, tournamentID: cup.id))
+    }
+
     func clear() {
+        if usesFullScreens, let id = tournament?.activeMatchID { CupSnapshot.remove(id) }
         tournament = nil
-        ICloudSync.shared.remove(forKey: key)
+        if persistent { ICloudSync.shared.remove(forKey: key) }
     }
 
     private func advance(_ player: CupParticipant, fromRound round: Int, position: Int) {
@@ -137,22 +184,14 @@ final class CupTournamentStore: ObservableObject {
 
     private func resolveByes() {
         guard var cup = tournament else { return }
-        var changed = true
-        while changed {
-            changed = false
-            for roundIndex in cup.rounds.indices.dropLast() {
-                for matchIndex in cup.rounds[roundIndex].indices {
-                    let match = cup.rounds[roundIndex][matchIndex]
-                    let players = [match.player1, match.player2].compactMap { $0 }
-                    guard players.count == 1, match.winner == nil else { continue }
-                    let winner = players[0]
-                    cup.rounds[roundIndex][matchIndex].winner = winner
-                    let destination = match.position / 2
-                    if match.position.isMultiple(of: 2) { cup.rounds[roundIndex + 1][destination].player1 = winner }
-                    else { cup.rounds[roundIndex + 1][destination].player2 = winner }
-                    changed = true
-                }
-            }
+        // Only the seeded round can have byes. Later empty slots await another duel.
+        guard cup.rounds.count > 1 else { return }
+        for index in cup.rounds[0].indices {
+            let match = cup.rounds[0][index]
+            guard match.winner == nil, let player = match.player1, match.player2 == nil else { continue }
+            cup.rounds[0][index].winner = player
+            if index.isMultiple(of: 2) { cup.rounds[1][index / 2].player1 = player }
+            else { cup.rounds[1][index / 2].player2 = player }
         }
         tournament = cup
     }
@@ -181,7 +220,7 @@ final class CupTournamentStore: ObservableObject {
     }
 
     private func save() {
-        guard let tournament, let data = try? JSONEncoder().encode(tournament) else { return }
+        guard persistent, let tournament, let data = try? JSONEncoder().encode(tournament) else { return }
         ICloudSync.shared.save(data, forKey: key)
     }
 }
@@ -193,10 +232,10 @@ struct CupRootView: View {
     @State private var confirmNewCup = false
 
     var body: some View {
-        NavigationStack {
+        ScreenStack {
             Group {
                 if let game {
-                    GameView(store: game) { finish(game) }
+                    GameView(store: game, pause: { game.pauseForNavigation(); self.game = nil }) { finish(game) }
                 } else if let tournament = store.tournament {
                     CupBracketView(
                         tournament: tournament,
@@ -211,7 +250,7 @@ struct CupRootView: View {
             .navigationTitle(game == nil ? "Kup" : "Kup duel")
             .toolbar {
                 if game == nil {
-                    ToolbarItem(placement: .cancellationAction) { Button("Gotovo") { dismiss() } }
+                    ToolbarItem(placement: .screenBack) { ScreenBack(fallback: "Gotovo") { dismiss() } }
                     if store.tournament != nil {
                         ToolbarItem(placement: .secondaryAction) { Button("Novi kup", systemImage: "arrow.counterclockwise") { confirmNewCup = true } }
                     }
@@ -235,6 +274,7 @@ struct CupRootView: View {
 
 private struct CupSetupView: View {
     @ObservedObject private var profiles = PlayerProfileStore.shared
+    @State private var profileIDs = [UUID?](repeating: nil, count: 32)
     @State private var countText = "8"
     @State private var names = Array(repeating: "", count: 32)
     @State private var gameType: GameType = .fiveOhOne
@@ -274,15 +314,15 @@ private struct CupSetupView: View {
             }
             Section("IGRAČI") {
                 ForEach(0..<(count ?? 0), id: \.self) { index in
-                    TextField("Igrač \(index + 1)", text: $names[index])
+                    ModeNameField(number: index + 1, name: $names[index], profileID: $profileIDs[index], used: Array(profileIDs.prefix(count ?? 0)))
                 }
                 if !profiles.profiles.isEmpty {
-                    Text("Možeš koristiti imena iz sačuvanih profila.").font(.caption).foregroundStyle(.secondary)
+                    Text("Izaberi profil za ličnu statistiku. Ručni unos je gost.").font(.caption).foregroundStyle(.secondary)
                 }
             }
             Section {
                 Button("Napravi kostur", systemImage: "trophy.fill") {
-                    CupTournamentStore.shared.create(names: enteredNames, gameType: gameType, doubleOut: doubleOut, legsToWin: legsToWin, setsToWin: setsToWin)
+                    CupTournamentStore.shared.create(names: enteredNames, gameType: gameType, doubleOut: doubleOut, legsToWin: legsToWin, setsToWin: setsToWin, profiles: profileIDs)
                 }
                 .disabled(!valid)
             } footer: {
@@ -469,5 +509,27 @@ private struct CupMatchCard: View {
         }
         .font(.subheadline.weight(player?.id == match.winner?.id ? .bold : .regular))
         .padding(10)
+    }
+}
+
+extension CupTournament {
+    func standings() -> ModeResult? {
+        guard let champion, let opening = rounds.first else { return nil }
+        let players = opening.flatMap { [$0.player1, $0.player2].compactMap { $0 } }
+        var places = [champion.id: 1]
+        for round in rounds {
+            for match in round {
+                guard let a = match.player1, let b = match.player2, let winner = match.winner else { continue }
+                places[winner.id == a.id ? b.id : a.id] = round.count + 1
+            }
+        }
+        if let bronze = thirdPlaceMatch, let a = bronze.player1, let b = bronze.player2, let winner = bronze.winner {
+            places[winner.id] = 3
+            places[winner.id == a.id ? b.id : a.id] = 4
+        }
+        let rows = players.map { player in
+            ModePlayer(name: player.name, profileID: player.profileID, won: player.id == champion.id, placement: places[player.id])
+        }
+        return ModeResult(id: id, mode: .cup, players: rows.sorted { ($0.placement ?? 99) < ($1.placement ?? 99) }, tournamentID: id)
     }
 }

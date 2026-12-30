@@ -201,6 +201,7 @@ private struct AnalyticsTotals {
 }
 
 struct PlayerStatisticsView: View {
+    @State private var selectedMode: MatchMode?
     let profile: PlayerProfile
     @ObservedObject private var history = MatchHistoryStore.shared
     @ObservedObject private var profiles = PlayerProfileStore.shared
@@ -238,35 +239,40 @@ struct PlayerStatisticsView: View {
             .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         let entries = filtered(all)
         let totals = entries.reduce(into: AnalyticsTotals()) { $0.add($1.player) }
-        NavigationStack {
+        ScreenStack {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     HStack(spacing: 16) {
                         ProfileAvatarView(profile: selectedProfile, size: 56)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(selectedProfile.name).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                            Label("X01 performance", systemImage: "chart.xyaxis.line")
+                            Label(selectedMode?.title ?? String(localized: "X01 performance"), systemImage: selectedMode?.icon ?? "chart.xyaxis.line")
                                 .foregroundStyle(DartPalette.green)
                                 .font(.subheadline.weight(.semibold))
                         }
                     }
-                    filters(opponents)
-                    Picker("Dashboard", selection: $section) {
-                        ForEach(DashboardSection.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
-                    .tint(DartPalette.green)
-                    if entries.isEmpty {
-                        ContentUnavailableView("No matching games", systemImage: "chart.xyaxis.line",
-                                               description: Text("Play an X01 match or change the filters."))
+                    ModePicker(selection: $selectedMode)
+                    if let selectedMode {
+                        ModeDashboard(mode: selectedMode, profile: selectedProfile)
                     } else {
-                        Text("Detailed tracking available for \(totals.detailedMatches) of \(totals.matches) matches. A dash means no measured data.")
-                            .font(.caption).foregroundStyle(.secondary)
-                        switch section {
-                        case .overview: overview(entries, totals, playerName: selectedProfile.name)
-                        case .board: BoardAnalytics(hits: totals.hits)
-                        case .checkout: checkout(totals)
-                        case .matches: matchHistory(entries)
+                        filters(opponents)
+                        Picker("Dashboard", selection: $section) {
+                            ForEach(DashboardSection.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .tint(DartPalette.green)
+                        if entries.isEmpty {
+                            ContentUnavailableView("No matching games", systemImage: "chart.xyaxis.line",
+                                                   description: Text("Play an X01 match or change the filters."))
+                        } else {
+                            Text("Detailed tracking available for \(totals.detailedMatches) of \(totals.matches) matches. A dash means no measured data.")
+                                .font(.caption).foregroundStyle(.secondary)
+                            switch section {
+                            case .overview: overview(entries, totals, playerName: selectedProfile.name)
+                            case .board: BoardAnalytics(hits: totals.hits)
+                            case .checkout: checkout(totals)
+                            case .matches: matchHistory(entries)
+                            }
                         }
                     }
                 }
@@ -279,7 +285,7 @@ struct PlayerStatisticsView: View {
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .screenBack) { ScreenBack(fallback: "Done") { dismiss() } } }
         }
         .frame(idealWidth: 940, idealHeight: 780)
         .onChange(of: selectedProfileID) { _, _ in
@@ -548,6 +554,7 @@ private struct PlayerMatchEntry: Identifiable {
 }
 
 struct StatisticsDashboardView: View {
+    @State private var selectedMode: MatchMode?
     @ObservedObject private var profiles = PlayerProfileStore.shared
     @ObservedObject private var history = MatchHistoryStore.shared
     @Environment(\.dismiss) private var dismiss
@@ -561,72 +568,96 @@ struct StatisticsDashboardView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        ScreenStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Label("Statistika", systemImage: "chart.xyaxis.line")
-                        .font(.largeTitle.bold()).foregroundStyle(DartPalette.green)
-                    card("Globalni pregled") {
-                        Text("\(profiles.profiles.count) igrača · \(history.matches.count) mečeva")
+                    if !usesFullScreens {
+                        Label("Statistika", systemImage: "chart.xyaxis.line")
+                            .font(.largeTitle.bold()).foregroundStyle(DartPalette.green)
                     }
-                    if let selected {
-                        Menu {
-                            ForEach(profiles.profiles) { profile in
-                                Button(profile.name) {
-                                    playerID = profile.id
-                                    if rivalID == profile.id { rivalID = nil }
+                    ModePicker(selection: $selectedMode)
+                    if let selectedMode {
+                        if let selected {
+                            Menu {
+                                ForEach(profiles.profiles) { item in
+                                    Button(item.name) { playerID = item.id }
+                                }
+                            } label: {
+                                HStack {
+                                    ProfileAvatarView(profile: selected, size: 44)
+                                    Text(selected.name).font(.title3.bold())
+                                    Image(systemName: "chevron.up.chevron.down").font(.caption)
+                                }
+                            }.buttonStyle(.plain)
+                            ModeDashboard(mode: selectedMode, profile: selected)
+                        } else {
+                            ContentUnavailableView("Nema profila", systemImage: "person.crop.circle",
+                                description: Text("Izaberi profil pre početka igre ili treninga. Rezultati gostiju su u istoriji."))
+                        }
+                    } else {
+                        card("Globalni pregled") {
+                            Text("\(profiles.profiles.count) igrača · \(history.matches.count) mečeva")
+                        }
+                        if let selected {
+                            Menu {
+                                ForEach(profiles.profiles) { profile in
+                                    Button(profile.name) {
+                                        playerID = profile.id
+                                        if rivalID == profile.id { rivalID = nil }
+                                    }
+                                }
+                            } label: {
+                                playerCard(selected, title: "Statistika igrača", color: DartPalette.green)
+                            }
+                            .buttonStyle(.plain)
+                            Menu {
+                                Button("Bez poređenja") { rivalID = nil }
+                                ForEach(profiles.profiles.filter { $0.id != selected.id }) { profile in
+                                    Button(profile.name) { rivalID = profile.id }
+                                }
+                            } label: {
+                                if let rival = profiles.profiles.first(where: { $0.id == rivalID && $0.id != selected.id }) {
+                                    playerCard(rival, title: "Poređenje sa igračem", color: DartPalette.red)
+                                } else {
+                                    Label("Izaberi igrača za poređenje", systemImage: "person.badge.plus")
+                                        .foregroundStyle(DartPalette.red)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding().sportsSurface(radius: 16)
                                 }
                             }
-                        } label: {
-                            playerCard(selected, title: "Statistika igrača", color: DartPalette.green)
-                        }
-                        .buttonStyle(.plain)
-                        Menu {
-                            Button("Bez poređenja") { rivalID = nil }
-                            ForEach(profiles.profiles.filter { $0.id != selected.id }) { profile in
-                                Button(profile.name) { rivalID = profile.id }
-                            }
-                        } label: {
+                            .buttonStyle(.plain)
+                            summary(selected)
                             if let rival = profiles.profiles.first(where: { $0.id == rivalID && $0.id != selected.id }) {
-                                playerCard(rival, title: "Poređenje sa igračem", color: DartPalette.red)
-                            } else {
-                                Label("Izaberi igrača za poređenje", systemImage: "person.badge.plus")
-                                    .foregroundStyle(DartPalette.red)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding().sportsSurface(radius: 16)
+                                summary(rival)
                             }
-                        }
-                        .buttonStyle(.plain)
-                        summary(selected)
-                        if let rival = profiles.profiles.first(where: { $0.id == rivalID && $0.id != selected.id }) {
-                            summary(rival)
-                        }
-                        Picker("Poslednji mečevi", selection: $limit) {
-                            ForEach([5, 10, 20], id: \.self) { Text("\($0)").tag($0) }
-                        }.pickerStyle(.segmented)
-                        card("Napredak · prosek po meču") {
-                            if history.playerEntries(for: selected).isEmpty {
-                                Text("Još nema odigranih mečeva")
-                            } else {
-                                Chart {
-                                    progress(selected, color: DartPalette.green)
-                                    if let rival = profiles.profiles.first(where: { $0.id == rivalID && $0.id != selected.id }) {
-                                        progress(rival, color: DartPalette.red)
-                                    }
-                                }.frame(height: 220)
+                            Picker("Poslednji mečevi", selection: $limit) {
+                                ForEach([5, 10, 20], id: \.self) { Text("\($0)").tag($0) }
+                            }.pickerStyle(.segmented)
+                            card("Napredak · prosek po meču") {
+                                if history.playerEntries(for: selected).isEmpty {
+                                    Text("Još nema odigranih mečeva")
+                                } else {
+                                    Chart {
+                                        progress(selected, color: DartPalette.green)
+                                        if let rival = profiles.profiles.first(where: { $0.id == rivalID && $0.id != selected.id }) {
+                                            progress(rival, color: DartPalette.red)
+                                        }
+                                    }.frame(height: 220)
+                                }
                             }
+                            Button("Detaljna statistika") { detail = selected }
+                                .sportsButton(prominent: true)
+                        } else {
+                            ContentUnavailableView("Nema profila", systemImage: "person.crop.circle")
                         }
-                        Button("Detaljna statistika") { detail = selected }
-                            .sportsButton(prominent: true)
-                    } else {
-                        ContentUnavailableView("Nema profila", systemImage: "person.crop.circle")
                     }
                 }.padding().frame(maxWidth: 900).frame(maxWidth: .infinity)
             }
             .background(AppBackground())
             .tint(DartPalette.green)
-            .toolbar { Button("Gotovo") { dismiss() } }
-            .sheet(item: $detail) { PlayerStatisticsView(profile: $0) }
+            .navigationTitle(usesFullScreens ? Text("Statistika") : Text(""))
+            .toolbar { ToolbarItem(placement: usesFullScreens ? .screenBack : .automatic) { ScreenBack(fallback: "Gotovo") { dismiss() } } }
+            .appScreen(item: $detail) { PlayerStatisticsView(profile: $0) }
             .onAppear { playerID = selected?.id }
         }
     }

@@ -197,3 +197,39 @@ struct Dart_CounterTests {
         #expect(game.players[0].profileID == store.profiles.first(where: { $0.name == name })?.id)
     }
 }
+
+@MainActor
+struct MatchNavigationTests {
+    @Test func pausedDuelRestoresOnlyItsOwnDarts() throws {
+        let first = UUID()
+        let second = UUID()
+        defer { CupSnapshot.remove(first); CupSnapshot.remove(second) }
+        let game = GameStore(gameType: .fiveOhOne, playerNames: ["A", "B"], doubleOut: true,
+                             legsToWin: 2, setsToWin: 1, startingPlayerIndex: 0, cupMatchID: first)
+        game.selectedMultiplier = .triple
+        game.throwDart(segment: 20)
+        game.pauseForNavigation()
+        let saved = try #require(CupSnapshot.load(first))
+        let resumed = try #require(GameStore(saved: saved, cupMatchID: first))
+        #expect(resumed.turnTotal == 60)
+        #expect(resumed.activePlayer.score == 441)
+        #expect(CupSnapshot.load(second) == nil)
+    }
+
+    @Test func backDuringTurnTransitionAdvancesOnlyOnce() async throws {
+        let id = UUID()
+        defer { CupSnapshot.remove(id) }
+        let game = GameStore(gameType: .fiveOhOne, playerNames: ["A", "B"], doubleOut: true,
+                             legsToWin: 2, setsToWin: 1, startingPlayerIndex: 0, cupMatchID: id)
+        for _ in 0..<3 { game.throwDart(segment: 20) }
+        #expect(game.isTransitioning)
+        game.pauseForNavigation()
+        game.resumeAfterNavigation()
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(!game.isTransitioning)
+        #expect(game.activePlayerIndex == 1)
+        #expect(game.darts.isEmpty)
+        #expect(game.players[0].score == 441)
+        #expect(CupSnapshot.load(id)?.activePlayerIndex == 1)
+    }
+}

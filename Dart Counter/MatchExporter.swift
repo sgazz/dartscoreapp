@@ -143,7 +143,7 @@ struct MatchExportPreviewView: View {
     @State private var errorMessage: String?
 
     var body: some View {
-        NavigationStack {
+        ScreenStack {
             VStack(spacing: 16) {
                 Text("PREGLED SADRŽAJA").font(.caption.bold()).foregroundStyle(.secondary)
                 preview
@@ -161,7 +161,7 @@ struct MatchExportPreviewView: View {
             .padding(20)
             .sportsScreen()
             .navigationTitle(kind.title)
-            .toolbar { Button("Gotovo") { dismiss() } }
+            .toolbar { ToolbarItem(placement: usesFullScreens ? .screenBack : .automatic) { ScreenBack(fallback: "Gotovo") { dismiss() } } }
         }
         .frame(idealWidth: 760, idealHeight: 720)
         .fileExporter(isPresented: $saving, document: document, contentType: kind.contentType, defaultFilename: defaultFilename) { _ in

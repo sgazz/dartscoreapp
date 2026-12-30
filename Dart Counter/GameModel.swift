@@ -132,9 +132,12 @@ final class GameStore: ObservableObject {
     private(set) var legStarterIndex: Int
     private var turnStartScore: Int
     private var history: [TurnSnapshot] = []
+    // Cup duels must never overwrite the regular match or its Watch snapshot.
+    private let cupMatchID: UUID?
     private var transitionTask: Task<Void, Never>?
 
-    init(gameType: GameType, playerNames: [String], doubleOut: Bool, legsToWin: Int, setsToWin: Int, startingPlayerIndex: Int, botDifficulty: BotDifficulty? = nil) {
+    init(gameType: GameType, playerNames: [String], doubleOut: Bool, legsToWin: Int, setsToWin: Int, startingPlayerIndex: Int, botDifficulty: BotDifficulty? = nil, cupMatchID: UUID? = nil) {
+        self.cupMatchID = cupMatchID
         self.gameType = gameType
         self.doubleOut = doubleOut
         self.legsToWin = legsToWin
@@ -155,7 +158,12 @@ final class GameStore: ObservableObject {
         scheduleBotTurnIfNeeded()
     }
 
-    init?(saved: SavedGame) {
+    convenience init?(saved: SavedGame) {
+        self.init(saved: saved, cupMatchID: nil)
+    }
+
+    init?(saved: SavedGame, cupMatchID: UUID?) {
+        self.cupMatchID = cupMatchID
         guard !saved.players.isEmpty, saved.players.indices.contains(saved.activePlayerIndex) else { return nil }
         gameType = saved.gameType
         doubleOut = saved.doubleOut
@@ -330,7 +338,7 @@ final class GameStore: ObservableObject {
     func abandonMatch() {
         transitionTask?.cancel()
         MatchHistoryStore.shared.addAbandoned(game: self)
-        ActiveGameStore.clear()
+        clearSnapshot()
     }
 
     private func saveSnapshot() {
@@ -494,12 +502,32 @@ final class GameStore: ObservableObject {
         else { message = String(localized: "Leg za \(activePlayer.name)!") }
     }
 
+    private func clearSnapshot() {
+        if let cupMatchID { CupSnapshot.remove(cupMatchID) }
+        else { ActiveGameStore.clear() }
+    }
+
+    func pauseForNavigation() {
+        transitionTask?.cancel()
+        if isTransitioning {
+            activePlayerIndex = (activePlayerIndex + 1) % players.count
+            turnStartScore = players[activePlayerIndex].score
+            darts = []
+            selectedMultiplier = .single
+            message = nil
+            isTransitioning = false
+        }
+        persist()
+    }
+
+    func resumeAfterNavigation() { scheduleBotTurnIfNeeded() }
+
     private func persist() {
         if isMatchOver {
-            ActiveGameStore.clear()
+            clearSnapshot()
             return
         }
-        ActiveGameStore.save(SavedGame(
+        let snapshot = SavedGame(
             gameType: gameType,
             doubleOut: doubleOut,
             legsToWin: legsToWin,
@@ -512,7 +540,9 @@ final class GameStore: ObservableObject {
             message: message,
             winnerIndex: winnerIndex,
             legStarterIndex: legStarterIndex
-        ))
+        )
+        if let cupMatchID { CupSnapshot.save(snapshot, for: cupMatchID) }
+        else { ActiveGameStore.save(snapshot) }
     }
 }
 

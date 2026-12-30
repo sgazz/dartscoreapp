@@ -6,7 +6,7 @@ import ImageIO
 import Combine
 import UniformTypeIdentifiers
 
-nonisolated struct CareerMatch: Identifiable, Codable {
+nonisolated struct CareerMatch: Identifiable, Codable, Equatable {
     var id = UUID()
     var opponent = ""
     var round = ""
@@ -15,7 +15,7 @@ nonisolated struct CareerMatch: Identifiable, Codable {
     var outcome: Outcome?
 }
 
-nonisolated struct CareerEntry: Identifiable, Codable {
+nonisolated struct CareerEntry: Identifiable, Codable, Equatable {
     enum Status: String, Codable { case planned, ongoing, finished }
     var id = UUID()
     let profileID: UUID
@@ -128,7 +128,7 @@ struct CareerView: View {
     @State private var noChanges = false
 
     var body: some View {
-        NavigationStack {
+        ScreenStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if store.failed {
@@ -144,9 +144,9 @@ struct CareerView: View {
             }
             .background { CareerBackground() }
             .navigationTitle("Karijera")
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Zatvori") { dismiss() } } }
-            .sheet(isPresented: $showProfiles) { PlayerProfilesView() }
-            .sheet(item: $draft) { entry in
+            .toolbar { ToolbarItem(placement: .screenBack) { ScreenBack(fallback: "Zatvori") { dismiss() } } }
+            .appScreen(isPresented: $showProfiles) { PlayerProfilesView() }
+            .appScreen(item: $draft) { entry in
                 CareerEditor(entry: entry, existing: store.entries.contains { $0.id == entry.id }) { value in
                     guard profiles.profiles.contains(where: { $0.id == entry.profileID }) else {
                         throw CocoaError(.fileWriteUnknown)
@@ -172,13 +172,14 @@ struct CareerView: View {
         let rows = store.entries.filter { $0.profileID == player.id }.sorted { $0.date > $1.date }
         CareerPlayerCard(player: player, players: profiles.profiles, rows: rows, selected: $selected)
             .id(player.id)
+        ModeCareer(player: player)
         Button {
             draft = CareerEntry(profileID: player.id)
         } label: {
             Label("Dodaj nastup", systemImage: "plus").frame(maxWidth: .infinity, minHeight: 44)
         }.sportsButton(prominent: true).tint(DartPalette.red)
         NavigationLink {
-            TrophyRoom(player: player)
+            TrophyRoom(player: player).detailBack()
         } label: {
             HStack {
                 Label("Vitrina trofeja i medalja", systemImage: "trophy.fill").font(.headline)
@@ -189,7 +190,7 @@ struct CareerView: View {
                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(DartPalette.gold.opacity(0.65)))
         }.buttonStyle(.plain)
         NavigationLink {
-            SeasonDashboard(player: player)
+            SeasonDashboard(player: player).detailBack()
         } label: {
             HStack {
                 Label("Statistika po sezonama", systemImage: "chart.xyaxis.line").font(.headline)
@@ -200,7 +201,7 @@ struct CareerView: View {
                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(DartPalette.green.opacity(0.65)))
         }.buttonStyle(.plain)
         NavigationLink {
-            CareerCVScreen(player: player)
+            CareerCVScreen(player: player).detailBack()
         } label: {
             HStack {
                 Label("Sportski CV (PDF)", systemImage: "doc.richtext").font(.headline)
@@ -261,7 +262,7 @@ struct CareerView: View {
             }
         }
         NavigationLink {
-            CareerCSVView(player: player)
+            CareerCSVView(player: player).detailBack()
         } label: {
             Label("Uvoz iz CSV datoteke", systemImage: "tablecells.badge.ellipsis")
                 .frame(maxWidth: .infinity, minHeight: 44)
@@ -273,6 +274,7 @@ struct CareerView: View {
 private struct CareerEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State var entry: CareerEntry
+    @State private var original: CareerEntry?
     let existing: Bool
     let commit: (CareerEntry?) throws -> Void
     @State private var staging = AttachmentDraft()
@@ -284,7 +286,7 @@ private struct CareerEditor: View {
     @State private var failed = false
 
     var body: some View {
-        NavigationStack {
+        ScreenStack {
             Form {
                 Section("Takmičenje") {
                     TextField("Naziv takmičenja", text: $entry.title)
@@ -382,8 +384,9 @@ private struct CareerEditor: View {
 
             .alert("Prilog nije dostupan. Izaberi ispravnu sliku ili PDF.", isPresented: $fileError) {}
             .navigationTitle("Nastup")
+            .onAppear { if original == nil { original = entry } }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Otkaži") { dismiss() } }
+                ToolbarItem(placement: .screenBack) { ScreenBack(fallback: "Otkaži", confirm: original != entry) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Sačuvaj") { save(entry) }.disabled(!entry.valid || photo != nil) }
             }
             .confirmationDialog("Obrisati nastup i sve njegove mečeve?", isPresented: $deleting, titleVisibility: .visible) {
@@ -508,8 +511,8 @@ private struct CareerPlayerCard: View {
         .background(LinearGradient(colors: [DartPalette.darkGreen, DartPalette.charcoal, DartPalette.ink, DartPalette.darkRed],
                                    startPoint: .topLeading, endPoint: .bottomTrailing).opacity(0.82), in: RoundedRectangle(cornerRadius: 22))
         .overlay(RoundedRectangle(cornerRadius: 22).stroke(DartPalette.cream.opacity(0.4)))
-        .sheet(isPresented: $editing) {
-            NavigationStack {
+        .appScreen(isPresented: $editing) {
+            ScreenStack {
                 Form {
                     Section {
                         HStack {
@@ -556,7 +559,7 @@ private struct CareerPlayerCard: View {
                     Text("Profil: \(player.name)\nProfil će biti uklonjen iz Profila i Karijere. Istorija ostaje sačuvana. Karijera i prilozi ostaju na uređaju. Za ponovni pristup pre brisanja sačuvaj profil putem opcije Podeli profil.")
                 }
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Otkaži") { editing = false } }
+                    ToolbarItem(placement: .screenBack) { ScreenBack(fallback: "Otkaži", confirm: alias != nickname || team != club || nation != country || draftPhoto != player.photoData) { editing = false } }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Sačuvaj") {
                             if draftPhoto != player.photoData {

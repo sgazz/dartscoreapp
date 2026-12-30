@@ -3,6 +3,25 @@ import SwiftUI
 import UIKit
 #endif
 
+@MainActor private var isTablet: Bool {
+    #if os(iOS)
+    UIDevice.current.userInterfaceIdiom == .pad
+    #else
+    false
+    #endif
+}
+
+private struct TabletKeyHeight: EnvironmentKey {
+    static let defaultValue: CGFloat = 44
+}
+
+private extension EnvironmentValues {
+    var tabletKeyHeight: CGFloat {
+        get { self[TabletKeyHeight.self] }
+        set { self[TabletKeyHeight.self] = newValue }
+    }
+}
+
 private func localizedPercentage(_ value: Double) -> String {
     value.formatted(.percent.scale(1).precision(.fractionLength(0)))
 }
@@ -11,29 +30,117 @@ private func localizedDecimal(_ value: Double) -> String {
     value.formatted(.number.precision(.fractionLength(1)))
 }
 
-#if os(macOS)
-private enum MacSidebarDestination: String, CaseIterable, Identifiable {
-    case home, profiles, history, settings
+@MainActor var usesFullScreens: Bool {
+    #if os(macOS)
+    true
+    #else
+    isTablet
+    #endif
+}
 
-    var id: Self { self }
-    var title: LocalizedStringKey {
-        switch self {
-        case .home: "PREGLED"
-        case .profiles: "Profili"
-        case .history: "Istorija"
-        case .settings: "Podešavanja"
-        }
+// macOS pushes onto the window's stack. Each iOS presentation owns its stack.
+struct ScreenStack<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        #if os(macOS)
+        content()
+        #else
+        NavigationStack { content() }
+        #endif
     }
-    var icon: String {
-        switch self {
-        case .home: "scope"
-        case .profiles: "person.2"
-        case .history: "clock.arrow.circlepath"
-        case .settings: "gearshape"
+}
+
+extension View {
+    @ViewBuilder func appScreen<Destination: View>(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> Destination) -> some View {
+        #if os(macOS)
+        navigationDestination(isPresented: isPresented) {
+            content().navigationBarBackButtonHidden()
+        }
+        #elseif os(iOS)
+        if usesFullScreens {
+            fullScreenCover(isPresented: isPresented, content: content)
+        } else {
+            sheet(isPresented: isPresented, content: content)
+        }
+        #else
+        sheet(isPresented: isPresented, content: content)
+        #endif
+    }
+
+    @ViewBuilder func appScreen<Item: Identifiable, Destination: View>(item: Binding<Item?>, @ViewBuilder content: @escaping (Item) -> Destination) -> some View {
+        #if os(macOS)
+        navigationDestination(isPresented: Binding(get: { item.wrappedValue != nil }, set: {
+            if !$0 { item.wrappedValue = nil }
+        })) {
+            if let value = item.wrappedValue {
+                content(value).navigationBarBackButtonHidden()
+            }
+        }
+        #elseif os(iOS)
+        if usesFullScreens {
+            fullScreenCover(item: item, content: content)
+        } else {
+            sheet(item: item, content: content)
+        }
+        #else
+        sheet(item: item, content: content)
+        #endif
+    }
+}
+
+extension ToolbarItemPlacement {
+    @MainActor static var screenBack: Self {
+        #if os(macOS)
+        .navigation
+        #else
+        usesFullScreens ? .topBarLeading : .cancellationAction
+        #endif
+    }
+}
+
+// These destinations are also reachable via standard NavigationLinks on iPhone.
+private struct DetailBack: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    @ViewBuilder func body(content: Content) -> some View {
+        if usesFullScreens {
+            content.navigationBarBackButtonHidden()
+                .toolbar {
+                    ToolbarItem(placement: .screenBack) { ScreenBack { dismiss() } }
+                }
+        } else {
+            content
         }
     }
 }
-#endif
+
+extension View {
+    func detailBack() -> some View { modifier(DetailBack()) }
+}
+
+struct ScreenBack: View {
+    var fallback: LocalizedStringKey = "Gotovo"
+    var confirm: Bool = false
+    var action: () -> Void
+    @State private var asking = false
+
+    var body: some View {
+        if usesFullScreens {
+            Button {
+                if confirm { asking = true } else { action() }
+            } label: {
+                Label("Nazad", systemImage: "chevron.backward")
+            }
+            .labelStyle(.titleAndIcon)
+            .keyboardShortcut("[", modifiers: .command)
+            .confirmationDialog("Odbaciti nesačuvane izmene?", isPresented: $asking, titleVisibility: .visible) {
+                Button("Odbaci", role: .destructive, action: action)
+                Button("Otkaži", role: .cancel) {}
+            }
+        } else {
+            Button(fallback, action: action)
+        }
+    }
+}
 
 struct ContentView: View {
     @State private var game: GameStore?
@@ -41,20 +148,15 @@ struct ContentView: View {
     @State private var showSetup = false
     @State private var showUsabilitySettings = false
     @ObservedObject private var usability = UsabilitySettingsStore.shared
-    #if os(macOS)
-    @State private var macDestination: MacSidebarDestination? = .home
-    #endif
+    @State private var fromSetup = false
 
     var body: some View {
-        #if os(macOS)
-        macRoot
-        #else
         NavigationStack {
             primaryContent
+                .appScreen(isPresented: $showUsabilitySettings) { UsabilitySettingsView().appSheetSizing() }
         }
         .preferredColorScheme(usability.preferences.theme.colorScheme)
         .tint(DartPalette.red)
-        .sheet(isPresented: $showUsabilitySettings) { UsabilitySettingsView().appSheetSizing() }
         .onReceive(NotificationCenter.default.publisher(for: .dartICloudDataDidChange)) { notification in
             let key = notification.userInfo?["key"] as? String
             if key == "dart-counter.active-game.v1", let saved = ActiveGameStore.load() {
@@ -71,15 +173,19 @@ struct ContentView: View {
             WatchBridge.applyReceivedData(data, to: game ?? resumableGame)
         }
         #endif
-        #endif
+    }
+
+    private var resumeAction: (() -> Void)? {
+        guard usesFullScreens, resumableGame != nil else { return nil }
+        return { resumeGame() }
     }
 
     @ViewBuilder
     private var primaryContent: some View {
         if let game {
-            GameView(store: game, close: finishGame)
+            GameView(store: game, pause: pauseGame, close: finishGame)
         } else if showSetup {
-            SetupView(cancel: { showSetup = false }, start: startGame)
+            SetupView(resume: resumeAction, cancel: { showSetup = false }, start: startGame)
         } else {
             WelcomeView(
                 resumableGame: resumableGame,
@@ -91,87 +197,36 @@ struct ContentView: View {
     }
 
     private func startGame(_ type: GameType, _ names: [String], _ doubleOut: Bool, _ legsToWin: Int, _ setsToWin: Int, _ startingPlayerIndex: Int, _ botDifficulty: BotDifficulty?) {
+        if usesFullScreens { resumableGame?.pauseForNavigation() }
+        fromSetup = true
         game = GameStore(gameType: type, playerNames: names, doubleOut: doubleOut, legsToWin: legsToWin, setsToWin: setsToWin, startingPlayerIndex: startingPlayerIndex, botDifficulty: botDifficulty)
         resumableGame = nil
         showSetup = false
     }
 
     private func resumeGame() {
+        fromSetup = showSetup
+        showSetup = false
+        if usesFullScreens { resumableGame?.resumeAfterNavigation() }
         game = resumableGame
         resumableGame = nil
     }
 
     private func finishGame() {
-        if let game, game.isMatchOver, let winnerIndex = game.winnerIndex {
+        if !usesFullScreens, let game, game.isMatchOver, let winnerIndex = game.winnerIndex {
             CupTournamentStore.shared.completeActiveMatch(winnerName: game.players[winnerIndex].name)
         }
         ActiveGameStore.clear()
         game = nil
     }
 
-    #if os(macOS)
-    private var macRoot: some View {
-        NavigationSplitView {
-            List(selection: $macDestination) {
-                Section("DARTSCORE ULTIMA") {
-                    ForEach(MacSidebarDestination.allCases) { destination in
-                        Label(destination.title, systemImage: destination.icon).tag(destination)
-                    }
-                }
-                if resumableGame != nil {
-                    Section {
-                        Button(action: resumeGame) { Label("Nastavi partiju", systemImage: "play.fill") }
-                    }
-                }
-            }
-            .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 280)
-            .safeAreaInset(edge: .bottom) {
-                Button { showSetup = true } label: {
-                    Label("Nova partija", systemImage: "plus")
-                        .frame(maxWidth: .infinity)
-                }
-                .sportsButton(prominent: true)
-                .controlSize(.large)
-                .tint(DartPalette.red)
-                .padding()
-            }
-        } detail: {
-            NavigationStack {
-                if game != nil || showSetup {
-                    primaryContent
-                } else {
-                    switch macDestination ?? .home {
-                    case .home:
-                        WelcomeView(
-                            resumableGame: resumableGame,
-                            newGame: { showSetup = true },
-                            resumeGame: resumeGame,
-                            settings: { macDestination = .settings },
-                            historyAction: { macDestination = .history },
-                            profilesAction: { macDestination = .profiles }
-                        )
-                    case .profiles: PlayerProfilesView(showsCloseButton: false)
-                    case .history: HistoryView(showsCloseButton: false)
-                    case .settings: UsabilitySettingsView(showsCloseButton: false)
-                    }
-                }
-            }
-        }
-        .navigationSplitViewStyle(.balanced)
-        .preferredColorScheme(usability.preferences.theme.colorScheme)
-        .tint(DartPalette.red)
-        .frame(minWidth: 900, minHeight: 640)
-        .sheet(isPresented: $showUsabilitySettings) { UsabilitySettingsView().appSheetSizing() }
-        .onReceive(NotificationCenter.default.publisher(for: .dartICloudDataDidChange)) { notification in
-            let key = notification.userInfo?["key"] as? String
-            if key == "dart-counter.active-game.v1", let saved = ActiveGameStore.load() {
-                if game != nil { game = GameStore(saved: saved) }
-                else { resumableGame = GameStore(saved: saved) }
-            } else if key == WatchBridge.key { WatchBridge.applyPendingVisit(to: game ?? resumableGame) }
-        }
-        .onAppear { WatchBridge.applyPendingVisit(to: game ?? resumableGame) }
+    private func pauseGame() {
+        game?.pauseForNavigation()
+        resumableGame = game
+        game = nil
+        showSetup = fromSetup
     }
-    #endif
+
 }
 
 private struct WelcomeView: View {
@@ -179,8 +234,6 @@ private struct WelcomeView: View {
     let newGame: () -> Void
     let resumeGame: () -> Void
     let settings: () -> Void
-    var historyAction: (() -> Void)? = nil
-    var profilesAction: (() -> Void)? = nil
 
     @ObservedObject private var history = MatchHistoryStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -189,6 +242,13 @@ private struct WelcomeView: View {
     @State private var showProfiles = false
     @State private var showCareer = false
     @State private var showStatistics = false
+    @State private var showOtherModes = false
+    @State private var selectedMode: OtherMode?
+
+    private enum OtherMode: Int, Identifiable {
+        case cup, cricket, training, highscore, shanghai, killer
+        var id: Int { rawValue }
+    }
 
     var body: some View {
         GeometryReader { window in
@@ -208,10 +268,23 @@ private struct WelcomeView: View {
         #if os(iOS) || os(visionOS)
         .toolbar(.hidden, for: .navigationBar)
         #endif
-        .sheet(isPresented: $showHistory) { HistoryView().historySheetSizing() }
-        .sheet(isPresented: $showProfiles) { PlayerProfilesView().appSheetSizing() }
-        .sheet(isPresented: $showCareer) { CareerView().appSheetSizing() }
-        .sheet(isPresented: $showStatistics) { StatisticsDashboardView().appSheetSizing() }
+        .appScreen(item: $selectedMode) { mode in
+            Group {
+                switch mode {
+                case .cup: CupRootView()
+                case .cricket: CricketSetupView()
+                case .training: TrainingHubView()
+                case .highscore: PartyGamesView(initialMode: 0)
+                case .shanghai: PartyGamesView(initialMode: 1)
+                case .killer: PartyGamesView(initialMode: 2)
+                }
+            }
+            .appSheetSizing()
+        }
+        .appScreen(isPresented: $showHistory) { HistoryView().historySheetSizing() }
+        .appScreen(isPresented: $showProfiles) { PlayerProfilesView().appSheetSizing() }
+        .appScreen(isPresented: $showCareer) { CareerView().appSheetSizing() }
+        .appScreen(isPresented: $showStatistics) { StatisticsDashboardView().appSheetSizing() }
     }
 
     @ViewBuilder
@@ -245,7 +318,7 @@ private struct WelcomeView: View {
             Image("BrandIcon")
                 .resizable()
                 .scaledToFit()
-                .frame(width: 128, height: 128)
+                .frame(width: isTablet ? 180 : 128, height: isTablet ? 180 : 128)
                 .clipShape(RoundedRectangle(cornerRadius: 29, style: .continuous))
                 .accessibilityHidden(true)
 
@@ -272,7 +345,8 @@ private struct WelcomeView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         VStack(spacing: 6) {
                                 Label("Nastavi partiju", systemImage: "play.fill")
-                                    .font(.subheadline.bold())
+                                    .font(isTablet ? .title3.bold() : .subheadline.bold())
+                                    .frame(maxWidth: isTablet ? .infinity : nil)
                                     .padding(.horizontal, 12)
                                     .frame(minHeight: 44)
                             .foregroundStyle(.white)
@@ -304,9 +378,11 @@ private struct WelcomeView: View {
             newGameButton.sportsButton(prominent: resumableGame == nil)
                 .tint(DartPalette.green)
 
+            otherModes
+
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                welcomeAction("Profili", icon: "person.crop.circle", accent: Color(red: 0.45, green: 0.78, blue: 1), action: { profilesAction?() ?? { showProfiles = true }() })
-                welcomeAction("Istorija", icon: "clock.arrow.circlepath", accent: .orange, action: { historyAction?() ?? { showHistory = true }() })
+                welcomeAction("Profili", icon: "person.crop.circle", accent: Color(red: 0.45, green: 0.78, blue: 1), action: { showProfiles = true })
+                welcomeAction("Istorija", icon: "clock.arrow.circlepath", accent: .orange, action: { showHistory = true })
                 welcomeAction("Statistika", icon: "chart.xyaxis.line", accent: .mint, action: { showStatistics = true })
                 welcomeAction("Podešavanja", icon: "gearshape", accent: Color(white: 0.86), action: settings)
             }
@@ -326,10 +402,58 @@ private struct WelcomeView: View {
         .sportsSurface(radius: 20)
     }
 
+    private var otherModes: some View {
+        VStack(spacing: 10) {
+            Button(action: feedback {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                    showOtherModes.toggle()
+                }
+            }) {
+                HStack {
+                    Image(systemName: "square.grid.2x2").foregroundStyle(DartPalette.gold)
+                    Text("Drugi režimi").font(.subheadline.bold())
+                    Spacer()
+                    Image(systemName: showOtherModes ? "chevron.up" : "chevron.down")
+                        .font(.caption.bold()).accessibilityHidden(true)
+                }
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .sportsButton()
+            .accessibilityLabel("Drugi režimi")
+            .accessibilityAddTraits(showOtherModes ? .isSelected : [])
+
+            if showOtherModes {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
+                    modeButton("Kup", icon: "trophy.fill", mode: .cup)
+                    modeButton("Cricket", icon: "number.circle.fill", mode: .cricket)
+                    modeButton("Trening", icon: "figure.archery", mode: .training)
+                    modeButton("Highscore", icon: "chart.bar.fill", mode: .highscore)
+                    modeButton("Shanghai", icon: "star.circle.fill", mode: .shanghai)
+                    modeButton("Killer", icon: "bolt.circle.fill", mode: .killer)
+                }
+            }
+        }
+    }
+
+    private func modeButton(_ title: LocalizedStringKey, icon: String, mode: OtherMode) -> some View {
+        Button(action: feedback { selectedMode = mode }) {
+            VStack(spacing: 5) {
+                Image(systemName: icon).font(.title3).foregroundStyle(DartPalette.gold)
+                Text(title).font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity, minHeight: 46)
+        }
+        .sportsButton()
+        .accessibilityLabel(Text(title))
+        .help(title)
+    }
+
     private var newGameButton: some View {
         Button(action: feedback(newGame)) {
             Label("Nova partija", systemImage: "plus")
-                .font(.headline)
+                .font(isTablet ? .title3.bold() : .headline)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)
         }
@@ -370,6 +494,11 @@ private struct WelcomeView: View {
 }
 
 private struct SetupView: View {
+    @Environment(\.colorScheme) private var scheme
+    private var selectionColor: Color {
+        isTablet && scheme == .light ? DartPalette.darkGreen : DartPalette.green
+    }
+
     @State private var gameType: GameType = .fiveOhOne
     @State private var playerCount = 2
     @State private var playerNames = Array(repeating: "", count: 4)
@@ -379,18 +508,15 @@ private struct SetupView: View {
     @State private var setsToWin = 1
     @State private var playAgainstBot = false
     @State private var botDifficulty: BotDifficulty = .beginner
-    @State private var showCricket = false
-    @State private var showTraining = false
-    @State private var showPartyGames = false
-    @State private var partyGameMode = 0
-    @State private var showCup = false
-    @State private var showOtherModes = false
     @ObservedObject private var profiles = PlayerProfileStore.shared
 
+    let resume: (() -> Void)?
+    @State private var replaceGame = false
     let cancel: () -> Void
     let start: (GameType, [String], Bool, Int, Int, Int, BotDifficulty?) -> Void
 
-    init(cancel: @escaping () -> Void, start: @escaping (GameType, [String], Bool, Int, Int, Int, BotDifficulty?) -> Void) {
+    init(resume: (() -> Void)?, cancel: @escaping () -> Void, start: @escaping (GameType, [String], Bool, Int, Int, Int, BotDifficulty?) -> Void) {
+        self.resume = resume
         self.cancel = cancel
         self.start = start
         guard let saved = SetupPreferencesStore.load() else { return }
@@ -412,179 +538,185 @@ private struct SetupView: View {
     var body: some View {
         ZStack {
             AppBackground()
-            ScrollView {
-                setupContent
+            if usesFullScreens {
+                GeometryReader { proxy in
+                    ScrollView {
+                        setupContent(split: proxy.size.width >= 1000 && proxy.size.width > proxy.size.height)
+                            .frame(minHeight: proxy.size.height)
+                    }
+                }
+            } else {
+                ScrollView { setupContent(split: false) }
             }
         }
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Nazad", systemImage: "chevron.backward", action: cancel)
+            ToolbarItem(placement: .screenBack) {
+                if usesFullScreens {
+                    ScreenBack(action: cancel)
+                } else {
+                    Button("Nazad", systemImage: "chevron.backward", action: cancel)
+                }
             }
             ToolbarItem(placement: .principal) {
                 Text("Nova partija").font(.headline)
             }
         }
-        .sheet(isPresented: $showCricket) { CricketSetupView().appSheetSizing() }
-        .sheet(isPresented: $showTraining) { TrainingHubView().appSheetSizing() }
-        .sheet(isPresented: $showPartyGames) { PartyGamesView(initialMode: partyGameMode).appSheetSizing() }
-        .sheet(isPresented: $showCup) { CupRootView().appSheetSizing() }
+        .confirmationDialog("Zameniti sačuvanu partiju?", isPresented: $replaceGame, titleVisibility: .visible) {
+            Button("Nova partija", role: .destructive, action: startConfiguredGame)
+            Button("Otkaži", role: .cancel) {}
+        }
     }
 
-    private var setupContent: some View {
+    @ViewBuilder private var gameChoices: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SectionTitle("IGRA")
+            Picker("Igra", selection: $gameType) {
+                ForEach(GameType.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+        }
+    }
+
+    @ViewBuilder private var playerChoices: some View {
+        VStack(alignment: .leading, spacing: 9) {
+                SectionTitle("IGRAČI")
+                Toggle(isOn: $playAgainstBot) {
+                    Label("Virtuelni protivnik", systemImage: "cpu")
+                        .font(.subheadline)
+                }
+                .toggleStyle(.switch)
+                .accessibilityLabel("Virtuelni protivnik")
+                        .tint(DartPalette.red)
+                        .onChange(of: playAgainstBot) { _, enabled in
+                            if enabled { playerCount = 2; startingPlayerIndex = min(startingPlayerIndex, 1) }
+                        }
+
+            if playAgainstBot {
+                        Picker("Nivo bota", selection: $botDifficulty) {
+                            ForEach(BotDifficulty.allCases) { Text($0.title).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+
+            if !playAgainstBot {
+                Picker("Broj igrača", selection: $playerCount) {
+                        ForEach(1...4, id: \.self) { count in
+                            Text("\(count)").tag(count)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+            }
+
+            VStack(spacing: 8) {
+                ForEach(0..<playerCount, id: \.self) { index in
+                    VStack(alignment: .leading, spacing: 0) {
+                        Group {
+                        if playAgainstBot && index == 1 {
+                            Label(botDifficulty.botName, systemImage: "cpu")
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(10)
+                                .background(.black.opacity(isTablet && scheme == .light ? 0.04 : 0.16), in: RoundedRectangle(cornerRadius: 12))
+                        } else {
+                            PlayerNameField(number: index + 1, text: $playerNames[index], profiles: profiles.profiles)
+                        }
+                        }
+                        .frame(minHeight: 56)
+                        Button {
+                            startingPlayerIndex = index
+                        } label: {
+                            Label("Prvi baca", systemImage: startingPlayerIndex == index ? "checkmark.circle.fill" : "circle")
+                                .font(.caption.weight(.semibold))
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .padding(.horizontal, 14)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(startingPlayerIndex == index ? selectionColor : Color.secondary)
+                        .accessibilityAddTraits(startingPlayerIndex == index ? .isSelected : [])
+                    }
+                    .background(.black.opacity(isTablet && scheme == .light ? 0.04 : 0.16), in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(startingPlayerIndex == index ? selectionColor.opacity(0.7) : Color.clear, lineWidth: 1))
+                }
+            }
+            .onChange(of: playerCount) { _, count in
+                        if startingPlayerIndex >= count { startingPlayerIndex = 0 }
+            }
+        }
+    }
+
+    @ViewBuilder private var matchRules: some View {
+        Divider().padding(.vertical, 4)
+        Toggle(isOn: $doubleOut) {
+            Label("Double out", systemImage: "scope").fontWeight(.semibold)
+        }
+                .tint(DartPalette.red)
+
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 7) {
+                    SectionTitle("LEGOVI")
+                    Picker("Legovi za pobedu", selection: $legsToWin) {
+                        Text("1 leg").tag(1)
+                        Text("2 lega").tag(2)
+                        Text("3 lega").tag(3)
+                    }
+                    .pickerStyle(.segmented)
+            }
+
+            VStack(alignment: .leading, spacing: 7) {
+                    SectionTitle("SETOVI")
+                    Picker("Setovi za pobedu", selection: $setsToWin) {
+                        Text("1 set").tag(1)
+                        Text("2 seta").tag(2)
+                        Text("3 seta").tag(3)
+                    }
+                    .pickerStyle(.segmented)
+            }
+        }
+    }
+
+    @ViewBuilder private var startButton: some View {
+        if let resume {
+            Button("Nastavi partiju", systemImage: "play.fill", action: resume)
+                .sportsButton(prominent: true).tint(DartPalette.green)
+        }
+        Button {
+            if resume != nil { replaceGame = true } else { startConfiguredGame() }
+        } label: {
+                    Label("Započni partiju", systemImage: "play.fill")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                }
+                .sportsButton(prominent: true)
+                .tint(DartPalette.red)
+                .controlSize(.large)
+    }
+
+    private func setupContent(split: Bool) -> some View {
         VStack(spacing: 12) {
             VStack(spacing: 13) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            SectionTitle("IGRA")
-                            Picker("Igra", selection: $gameType) {
-                                ForEach(GameType.allCases) { Text($0.title).tag($0) }
-                            }
-                            .pickerStyle(.segmented)
+                if split {
+                    HStack(alignment: .top, spacing: 28) {
+                        VStack(spacing: 18) {
+                            gameChoices
+                            matchRules
                         }
-
-                VStack(alignment: .leading, spacing: 9) {
-                        SectionTitle("IGRAČI")
-                        Toggle(isOn: $playAgainstBot) {
-                            Label("Virtuelni protivnik", systemImage: "cpu")
-                                .font(.subheadline)
-                        }
-                        .toggleStyle(.switch)
-                        .accessibilityLabel("Virtuelni protivnik")
-                                .tint(DartPalette.red)
-                                .onChange(of: playAgainstBot) { _, enabled in
-                                    if enabled { playerCount = 2; startingPlayerIndex = min(startingPlayerIndex, 1) }
-                                }
-
-                    if playAgainstBot {
-                                Picker("Nivo bota", selection: $botDifficulty) {
-                                    ForEach(BotDifficulty.allCases) { Text($0.title).tag($0) }
-                                }
-                                .pickerStyle(.segmented)
-                            }
-
-                    if !playAgainstBot {
-                        Picker("Broj igrača", selection: $playerCount) {
-                                ForEach(1...4, id: \.self) { count in
-                                    Text("\(count)").tag(count)
-                                }
-                            }
-                            .pickerStyle(.segmented)
+                        Divider()
+                        playerChoices
                     }
-
-                    VStack(spacing: 8) {
-                        ForEach(0..<playerCount, id: \.self) { index in
-                            VStack(alignment: .leading, spacing: 0) {
-                                Group {
-                                if playAgainstBot && index == 1 {
-                                    Label(botDifficulty.botName, systemImage: "cpu")
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .padding(10)
-                                        .background(.black.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
-                                } else {
-                                    PlayerNameField(number: index + 1, text: $playerNames[index], profiles: profiles.profiles)
-                                }
-                                }
-                                .frame(minHeight: 56)
-                                Button {
-                                    startingPlayerIndex = index
-                                } label: {
-                                    Label("Prvi baca", systemImage: startingPlayerIndex == index ? "checkmark.circle.fill" : "circle")
-                                        .font(.caption.weight(.semibold))
-                                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                        .padding(.horizontal, 14)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(startingPlayerIndex == index ? DartPalette.green : Color.secondary)
-                                .accessibilityAddTraits(startingPlayerIndex == index ? .isSelected : [])
-                            }
-                            .background(.black.opacity(0.16), in: RoundedRectangle(cornerRadius: 12))
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(startingPlayerIndex == index ? DartPalette.green.opacity(0.7) : Color.clear, lineWidth: 1))
-                        }
-                    }
-                    .onChange(of: playerCount) { _, count in
-                                if startingPlayerIndex >= count { startingPlayerIndex = 0 }
-                    }
+                } else {
+                    gameChoices
+                    playerChoices
+                    matchRules
                 }
-
-                Divider().padding(.vertical, 4)
-                Toggle(isOn: $doubleOut) {
-                    Label("Double out", systemImage: "scope").fontWeight(.semibold)
-                }
-                        .tint(DartPalette.red)
-
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 7) {
-                            SectionTitle("LEGOVI")
-                            Picker("Legovi za pobedu", selection: $legsToWin) {
-                                Text("1 leg").tag(1)
-                                Text("2 lega").tag(2)
-                                Text("3 lega").tag(3)
-                            }
-                            .pickerStyle(.segmented)
-                    }
-
-                    VStack(alignment: .leading, spacing: 7) {
-                            SectionTitle("SETOVI")
-                            Picker("Setovi za pobedu", selection: $setsToWin) {
-                                Text("1 set").tag(1)
-                                Text("2 seta").tag(2)
-                                Text("3 seta").tag(3)
-                            }
-                            .pickerStyle(.segmented)
-                    }
-                }
-
-                Button(action: startConfiguredGame) {
-                            Label("Započni partiju", systemImage: "play.fill")
-                                .font(.headline)
-                                .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        }
-                        .sportsButton(prominent: true)
-                        .tint(DartPalette.red)
-                        .controlSize(.large)
+                startButton
             }
             .padding(16)
             .sportsSurface(radius: 22)
-            .frame(maxWidth: 560)
-
-            DisclosureGroup(isExpanded: $showOtherModes) {
-                modeBar.padding(.top, 10)
-            } label: {
-                Label("Drugi režimi", systemImage: "square.grid.2x2")
-                    .font(.subheadline.bold())
-            }
-            .padding(14)
-            .sportsSurface(radius: 16)
-            .frame(maxWidth: 560)
+            .frame(maxWidth: split ? 1080 : 560)
         }
         .padding(14)
         .frame(maxWidth: .infinity)
-    }
-
-    private var modeBar: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
-            modeButton("Kup", icon: "trophy.fill") { showCup = true }
-            modeButton("Cricket", icon: "number.circle.fill") { showCricket = true }
-            modeButton("Trening", icon: "figure.archery") { showTraining = true }
-            modeButton("Highscore", icon: "chart.bar.fill") { partyGameMode = 0; showPartyGames = true }
-            modeButton("Shanghai", icon: "star.circle.fill") { partyGameMode = 1; showPartyGames = true }
-            modeButton("Killer", icon: "bolt.circle.fill") { partyGameMode = 2; showPartyGames = true }
-        }
-        .frame(maxWidth: 560)
-    }
-
-    private func modeButton(_ title: LocalizedStringKey, icon: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 5) {
-                Image(systemName: icon).font(.title3)
-                Text(title).font(.caption2.bold()).lineLimit(1).minimumScaleFactor(0.65)
-            }
-            .frame(maxWidth: .infinity, minHeight: 46)
-        }
-        .sportsButton()
-        .accessibilityLabel(Text(title))
-        .help(title)
     }
 
     private func startConfiguredGame() {
@@ -621,53 +753,69 @@ private struct SetupView: View {
 }
 
 private struct HistoryView: View {
+    @State private var selectedMode: MatchMode?
     @ObservedObject private var history = MatchHistoryStore.shared
     @Environment(\.dismiss) private var dismiss
+    private struct Export: Identifiable {
+        let match: MatchRecord
+        let kind: MatchExportKind
+        var id: UUID { match.id }
+    }
+    @State private var export: Export?
     @State private var confirmClear = false
     var showsCloseButton = true
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if history.matches.isEmpty {
-                    ContentUnavailableView(
-                        "Nema odigranih mečeva",
-                        systemImage: "scope",
-                        description: Text("Završeni mečevi i statistika pojaviće se ovde.")
-                    )
+        ScreenStack {
+            VStack(spacing: 0) {
+                ModePicker(selection: $selectedMode).padding(.horizontal)
+                if let selectedMode {
+                    ModeSyncNotice()
+                    ModeHistory(mode: selectedMode)
                 } else {
-                    List {
-                        Section("UKUPNA STATISTIKA") {
-                            ForEach(history.careerStats) { stats in
-                                CareerStatsRow(stats: stats)
-                            }
-                        }
-
-                        Section("MEČEVI") {
-                            ForEach(history.matches) { match in
-                                MatchHistoryRow(match: match)
-                                    .swipeActions {
-                                        Button("Obriši", systemImage: "trash", role: .destructive) {
-                                            history.delete(id: match.id)
-                                        }
+                    Group {
+                        if history.matches.isEmpty {
+                            ContentUnavailableView(
+                                "Nema odigranih mečeva",
+                                systemImage: "scope",
+                                description: Text("Završeni mečevi i statistika pojaviće se ovde.")
+                            )
+                        } else {
+                            List {
+                                Section("UKUPNA STATISTIKA") {
+                                    ForEach(history.careerStats) { stats in
+                                        CareerStatsRow(stats: stats)
                                     }
+                                }
+
+                                Section("MEČEVI") {
+                                    ForEach(history.matches) { match in
+                                        MatchHistoryRow(match: match) { export = Export(match: match, kind: $0) }
+                                            .swipeActions {
+                                                Button("Obriši", systemImage: "trash", role: .destructive) {
+                                                    history.delete(id: match.id)
+                                                }
+                                            }
+                                    }
+                                }
                             }
+                            .listRowBackground(Color.white.opacity(0.045))
+                            .scrollContentBackground(.hidden)
                         }
                     }
-                    .listRowBackground(Color.white.opacity(0.045))
-                    .scrollContentBackground(.hidden)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(AppBackground())
             .navigationTitle("Istorija")
+            .appScreen(item: $export) { MatchExportPreviewView(match: $0.match, kind: $0.kind) }
             .toolbar {
                 if showsCloseButton {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Gotovo") { dismiss() }
+                    ToolbarItem(placement: .screenBack) {
+                        ScreenBack { dismiss() }
                     }
                 }
-                if !history.matches.isEmpty {
+                if selectedMode == nil && !history.matches.isEmpty {
                     ToolbarItem(placement: .primaryAction) {
                         Button("Obriši", systemImage: "trash", role: .destructive) { confirmClear = true }
                     }
@@ -716,7 +864,7 @@ private struct CareerStatsRow: View {
 
 private struct MatchHistoryRow: View {
     let match: MatchRecord
-    @State private var exportKind: MatchExportKind?
+    let export: (MatchExportKind) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -735,16 +883,16 @@ private struct MatchHistoryRow: View {
                 VStack(alignment: .trailing, spacing: 6) {
                     Text(match.playedAt, format: .dateTime.day().month().hour().minute())
                         .font(.caption).foregroundStyle(.secondary)
-                    Button { exportKind = .text } label: {
+                    Button { export(.text) } label: {
                         Label("Podeli", systemImage: "square.and.arrow.up")
                             .labelStyle(.iconOnly)
                     }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Podeli rezultat")
                     Menu("Izvoz", systemImage: "square.and.arrow.down") {
-                        Button("PDF zapisnik", systemImage: "doc.richtext") { exportKind = .pdf }
-                        Button("CSV statistika", systemImage: "tablecells") { exportKind = .csv }
-                        Button("Kartica kao slika", systemImage: "photo") { exportKind = .image }
+                        Button("PDF zapisnik", systemImage: "doc.richtext") { export(.pdf) }
+                        Button("CSV statistika", systemImage: "tablecells") { export(.csv) }
+                        Button("Kartica kao slika", systemImage: "photo") { export(.image) }
                     }
                     .labelStyle(.iconOnly)
                     .menuStyle(.borderlessButton)
@@ -774,13 +922,12 @@ private struct MatchHistoryRow: View {
             }
         }
         .padding(.vertical, 6)
-        .sheet(item: $exportKind) { kind in
-            MatchExportPreviewView(match: match, kind: kind)
-        }
     }
 }
 
 struct GameView: View {
+    @State private var scoreboardOnly = false
+    @Environment(\.colorScheme) private var scheme
     private enum InputMode: CaseIterable, Identifiable {
         case darts, visit, remaining, board
         var id: Self { self }
@@ -801,6 +948,7 @@ struct GameView: View {
     }
 
     @ObservedObject var store: GameStore
+    let pause: () -> Void
     let close: () -> Void
     @State private var showExitConfirmation = false
     @State private var inputMode: InputMode = .darts
@@ -825,7 +973,9 @@ struct GameView: View {
             GeometryReader { proxy in
                 let wide = proxy.size.width >= 780
                 Group {
-                    if wide {
+                    if isTablet || scoreboardOnly {
+                        tabletGame(proxy.size)
+                    } else if wide {
                         HStack(alignment: .top, spacing: 20) {
                             scorePanel.frame(maxWidth: 420)
                             inputPanel(compact: false)
@@ -837,12 +987,28 @@ struct GameView: View {
                         }
                     }
                 }
-                .padding(wide ? 24 : 14)
+                .padding(isTablet ? 0 : (wide ? 24 : 14))
             }
         }
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Završi", systemImage: "xmark") { showExitConfirmation = true }
+            ToolbarItem(placement: .screenBack) {
+                if usesFullScreens {
+                    ScreenBack {
+                        if scoreboardOnly { scoreboardOnly = false } else { pause() }
+                    }
+                } else {
+                    Button("Završi", systemImage: "xmark") { showExitConfirmation = true }
+                }
+            }
+            if usesFullScreens && !scoreboardOnly {
+                ToolbarItem(placement: .principal) {
+                    Button("Semafor", systemImage: "rectangle.split.2x1") { scoreboardOnly = true }
+                        .labelStyle(.titleAndIcon)
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Završi", systemImage: "stop.circle") { showExitConfirmation = true }
+                        .labelStyle(.titleAndIcon)
+                }
             }
             ToolbarItem(placement: .primaryAction) {
                 Button("Undo", systemImage: "arrow.uturn.backward") { store.undo() }
@@ -894,6 +1060,158 @@ struct GameView: View {
 
     private var winnerPresented: Binding<Bool> {
         Binding(get: { store.winnerIndex != nil }, set: { _ in })
+    }
+
+    private func tabletGame(_ size: CGSize) -> some View {
+        let horizontal = size.width >= 870 && size.width > size.height
+        let margin: CGFloat = size.width < 600 ? 10 : 20
+        let reservedHeight: CGFloat = horizontal ? 210 : (store.players.count > 2 ? 680 : 620)
+        let keyHeight = min(80, max(48, (size.height - reservedHeight) / 5))
+        return Group {
+            if scoreboardOnly {
+                ScrollView {
+                    tabletScores(columns: size.width >= 650 ? 2 : 1, size: size)
+                        .frame(minHeight: max(0, size.height - 2 * margin))
+                }
+            } else if horizontal {
+                HStack(alignment: .top, spacing: 20) {
+                    ScrollView {
+                        tabletScores(columns: 1, size: size)
+                    }
+                    .frame(width: min(540, size.width * 0.41))
+                    if inputMode == .board {
+                        inputPanel(compact: true)
+                    } else {
+                        ScrollView { inputPanel(compact: false) }
+                    }
+                }
+            } else if inputMode == .board {
+                let columns = size.width >= 510 ? 2 : 1
+                let scores = tabletScores(columns: columns, size: size)
+                VStack(spacing: 12) {
+                    // Reserve room for the target even with large text or a checkout diagram.
+                    ViewThatFits(in: .vertical) {
+                        scores.fixedSize(horizontal: false, vertical: true)
+                        ScrollView { scores }
+                    }
+                    .frame(maxHeight: size.height * 0.44)
+                    inputPanel(compact: true)
+                        .frame(maxHeight: .infinity)
+                }
+            } else {
+                ScrollView {
+                    VStack(spacing: 16) {
+                        tabletScores(columns: size.width >= 510 ? 2 : 1, size: size)
+                        inputPanel(compact: size.width < 600)
+                    }
+                }
+            }
+        }
+        .environment(\.tabletKeyHeight, keyHeight)
+        .padding(margin)
+    }
+
+    private func tabletScores(columns: Int, size: CGSize) -> some View {
+        let count = min(columns, max(1, store.players.count))
+        let rows = (store.players.count + count - 1) / count
+        let large = scoreboardOnly || (rows <= 2 && store.players.count <= 2)
+        let compactSize: CGFloat = count == 2 ? min(80, size.width * 0.09) : 54
+        let scoreSize: CGFloat = scoreboardOnly ? min(180, size.width / CGFloat(count) * 0.32)
+            : large ? min(108, size.width * 0.115, size.height * 0.125) : compactSize
+        return VStack(spacing: 12) {
+            HStack {
+                Label(store.gameType.title, systemImage: "scope")
+                Spacer()
+                Text(store.doubleOut ? "DOUBLE OUT" : "STRAIGHT OUT")
+            }
+            .font(.headline)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: count), spacing: 12) {
+                ForEach(Array(store.players.enumerated()), id: \.element.id) { index, player in
+                    tabletPlayer(player, active: index == store.activePlayerIndex, scoreSize: scoreSize, large: large)
+                }
+            }
+            VStack(spacing: 10) {
+                if let message = store.message {
+                    Text(message).foregroundStyle(tabletRed)
+                } else {
+                    Text("Rezultat runde: \(store.turnTotal)")
+                }
+                HStack {
+                    ForEach(0..<3, id: \.self) { index in
+                        tabletVisitSlot(index)
+                    }
+                }
+                if let hint = store.checkoutHint {
+                    HStack {
+                        Label("CHECKOUT", systemImage: "lightbulb.fill")
+                            .font(.caption.bold())
+                        Spacer()
+                        if !scoreboardOnly {
+                            checkoutDisplayPicker.labelsHidden().frame(maxWidth: 155)
+                        }
+                    }
+                    if scoreboardOnly || checkoutDisplay == .text {
+                        Text(hint).font(.system(size: scoreboardOnly ? 54 : 30, weight: .bold, design: .rounded))
+                            .lineLimit(1).minimumScaleFactor(0.5)
+                    } else {
+                        CheckoutDartboardView(hint: hint).frame(maxHeight: 220)
+                    }
+                }
+            }
+            .font(.headline)
+            .padding(14)
+            .sportsSurface(radius: 18)
+        }
+    }
+
+    private func tabletVisitSlot(_ index: Int) -> some View {
+        let recorded = index < store.darts.count
+        let current = index == store.darts.count && !store.isTransitioning && store.winnerIndex == nil
+        let accent = recorded ? DartPalette.green : DartPalette.red
+        let shape = RoundedRectangle(cornerRadius: 12)
+        return Text(recorded ? store.darts[index].label : "—")
+            .font(.system(scoreboardOnly ? .largeTitle : .title2, design: .rounded, weight: .bold))
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(recorded || current ? accent.opacity(0.24) : Color.primary.opacity(0.07), in: shape)
+            .overlay(shape.strokeBorder(recorded || current ? accent : .clear, lineWidth: current ? 2.5 : 1.5))
+            .accessibilityAddTraits(current ? .isSelected : [])
+    }
+
+    private var tabletRed: Color { scheme == .light ? DartPalette.darkRed : .pink }
+
+    private func tabletPlayer(_ player: Player, active: Bool, scoreSize: CGFloat, large: Bool) -> some View {
+        let layout = large ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 6) {
+                    if player.botDifficulty != nil { Image(systemName: "cpu") }
+                    Text(player.name).font(.title3.bold()).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if active {
+                        Label("Na potezu", systemImage: "arrowtriangle.right.fill")
+                            .font(.caption.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                            .foregroundStyle(.white).padding(7)
+                            .background(DartPalette.darkRed, in: Capsule())
+                    }
+                }
+                .frame(minHeight: 30)
+                Text(verbatim: "SET \(player.setCount)   LEG \(player.legs)   AVG \(localizedDecimal(player.threeDartAverage))")
+                    .font(.subheadline.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.75)
+                if large && !scoreboardOnly {
+                    Text(verbatim: "F9 \(localizedDecimal(player.firstNineAverage))   CO \(localizedPercentage(player.checkoutPercentage))")
+                        .font(.footnote.weight(.medium))
+                }
+            }
+            Text(verbatim: "\(player.score)")
+                .font(.system(size: scoreSize, weight: .black, design: .rounded))
+                .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+                .layoutPriority(1)
+        }
+        .padding(large ? 16 : 10)
+        .background(active ? DartPalette.red.opacity(0.12) : Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 20))
+        .sportsSurface(radius: 20)
+        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(active ? DartPalette.red : .primary.opacity(0.14), lineWidth: active ? 3 : 1))
+        .accessibilityElement(children: .combine)
     }
 
     private var scorePanel: some View {
@@ -1032,7 +1350,7 @@ struct GameView: View {
             } else if inputMode == .remaining {
                 remainingInput
             } else {
-                DartboardInputView(store: store)
+                DartboardInputView(store: store, fitsPanel: isTablet)
             }
         }
         .padding(compact ? 10 : 18)
@@ -1277,6 +1595,17 @@ private struct PlayerScoreCard: View {
 }
 
 private struct DartButton: View {
+    @Environment(\.tabletKeyHeight) private var keyHeight
+    @Environment(\.colorScheme) private var scheme
+
+    private var keyColor: Color {
+        if accent == DartPalette.offWhite { return .primary }
+        guard isTablet, scheme == .light else { return accent }
+        if accent == DartPalette.green { return DartPalette.darkGreen }
+        if accent == DartPalette.red { return DartPalette.darkRed }
+        return .primary
+    }
+
     let title: String
     let accent: Color
     let action: () -> Void
@@ -1284,20 +1613,21 @@ private struct DartButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(.title3, design: .rounded, weight: .bold))
-                .foregroundStyle(accent == DartPalette.offWhite ? .primary : accent)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .font(.system(isTablet ? .title : .title3, design: .rounded, weight: .bold))
+                .foregroundStyle(keyColor)
+                .frame(maxWidth: .infinity, minHeight: keyHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .background(accent.opacity(accent == DartPalette.offWhite ? 0.07 : 0.15), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(accent.opacity(0.3), lineWidth: 1))
+        .background((isTablet ? keyColor : accent).opacity(accent == DartPalette.offWhite ? 0.07 : 0.15), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke((isTablet ? keyColor : accent).opacity(isTablet ? 0.18 : 0.3), lineWidth: 1))
         .accessibilityLabel(title)
         .accessibilityHint("Unesi pogodak")
     }
 }
 
 private struct PlayerNameField: View {
+    @Environment(\.colorScheme) private var scheme
     let number: Int
     @Binding var text: String
     var profiles: [PlayerProfile] = []
@@ -1313,7 +1643,7 @@ private struct PlayerNameField: View {
             } else {
                 Image(systemName: "person.fill").foregroundStyle(number == 1 ? DartPalette.red : DartPalette.green)
             }
-            TextField("Igrač \(number)", text: $text)
+            TextField("Igrač \(number)", text: $text, prompt: isTablet ? Text("Igrač \(number)").foregroundColor(.secondary) : nil)
                 .textFieldStyle(.plain)
                 .font(.headline)
             if !profiles.isEmpty {
@@ -1328,7 +1658,7 @@ private struct PlayerNameField: View {
             }
         }
         .padding(14)
-        .background(.black.opacity(0.2), in: RoundedRectangle(cornerRadius: 12))
+        .background(isTablet && scheme == .light ? Color.white.opacity(0.9) : .black.opacity(0.2), in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
@@ -1339,24 +1669,14 @@ private struct SectionTitle: View {
 }
 
 private extension View {
-    @ViewBuilder
-    func historySheetSizing() -> some View {
-        #if os(macOS)
-        frame(minWidth: 720, idealWidth: 820, minHeight: 580, idealHeight: 700)
-        #else
-        presentationDetents([.large])
-        #endif
+    @ViewBuilder func historySheetSizing() -> some View {
+        if usesFullScreens { self } else { presentationDetents([.large]) }
     }
 
-
-    @ViewBuilder
-    func appSheetSizing() -> some View {
-        #if os(macOS)
-        frame(minWidth: 700, idealWidth: 960, minHeight: 600, idealHeight: 760)
-        #else
-        presentationDetents([.large])
-            .presentationDragIndicator(.visible)
-        #endif
+    @ViewBuilder func appSheetSizing() -> some View {
+        if usesFullScreens { self } else {
+            presentationDetents([.large]).presentationDragIndicator(.visible)
+        }
     }
 }
 

@@ -223,14 +223,19 @@ struct CheckoutDartboardView: View {
 
 struct DartboardInputView: View {
     @ObservedObject var store: GameStore
+    var fitsPanel = false
     @State private var lastHit: DartboardHit?
 
     var body: some View {
         VStack(spacing: 10) {
             HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("VIRTUELNA META").font(.caption.bold()).foregroundStyle(.secondary)
-                    Text("Dodirni polje za unos pogotka").font(.caption).foregroundStyle(.secondary)
+                if fitsPanel {
+                    Text("Dodirni polje za unos pogotka").font(.subheadline).foregroundStyle(.secondary)
+                } else {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("VIRTUELNA META").font(.caption.bold()).foregroundStyle(.secondary)
+                        Text("Dodirni polje za unos pogotka").font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 Spacer()
                 Text(lastHit?.label ?? "—")
@@ -238,39 +243,48 @@ struct DartboardInputView: View {
                     .foregroundStyle(lastHit?.score == 0 ? Color.secondary : DartPalette.green)
             }
 
-            GeometryReader { proxy in
-                let size = min(proxy.size.width, proxy.size.height)
-                ZStack {
-                    boardArtwork(size: size)
-                        .clipShape(Circle())
+            if fitsPanel {
+                target.frame(maxHeight: 620)
+            } else {
+                target.aspectRatio(1, contentMode: .fit)
+                    .frame(maxHeight: 620)
 
-                    if let lastHit {
-                        Circle()
-                            .fill(DartPalette.red)
-                            .frame(width: 13, height: 13)
-                            .overlay(Circle().stroke(DartPalette.offWhite, lineWidth: 2))
-                            .shadow(color: .black.opacity(0.7), radius: 3)
-                            .position(x: lastHit.normalizedPoint.x * size, y: lastHit.normalizedPoint.y * size)
-                    }
-                }
-                .frame(width: size, height: size)
-                .contentShape(Circle())
-                .gesture(SpatialTapGesture().onEnded { value in
-                    let hit = DartboardGeometry.hit(at: value.location, in: size)
-                    lastHit = hit
-                    store.selectedMultiplier = hit.multiplier
-                    store.throwDart(segment: hit.segment)
-                })
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Virtuelna pikado meta")
-                .accessibilityHint("Za VoiceOver unos koristi režim Strelice")
+                Label("Pogrešan dodir možeš vratiti dugmetom Undo.", systemImage: "arrow.uturn.backward")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
-            .aspectRatio(1, contentMode: .fit)
-            .frame(maxHeight: 620)
+        }
+    }
 
-            Label("Pogrešan dodir možeš vratiti dugmetom Undo.", systemImage: "arrow.uturn.backward")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+    private var target: some View {
+        GeometryReader { proxy in
+            let size = min(proxy.size.width, proxy.size.height)
+            ZStack {
+                boardArtwork(size: size)
+                    .clipShape(Circle())
+
+                if let lastHit {
+                    Circle()
+                        .fill(DartPalette.red)
+                        .frame(width: 13, height: 13)
+                        .overlay(Circle().stroke(DartPalette.offWhite, lineWidth: 2))
+                        .shadow(color: .black.opacity(0.7), radius: 3)
+                        .position(x: lastHit.normalizedPoint.x * size, y: lastHit.normalizedPoint.y * size)
+                }
+            }
+            .frame(width: size, height: size)
+            .contentShape(Circle())
+            .gesture(SpatialTapGesture().onEnded { value in
+                let hit = DartboardGeometry.hit(at: value.location, in: size)
+                lastHit = hit
+                store.selectedMultiplier = hit.multiplier
+                store.throwDart(segment: hit.segment)
+            })
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Virtuelna pikado meta")
+            .accessibilityHint("Za VoiceOver unos koristi režim Strelice")
+            .frame(width: fitsPanel ? proxy.size.width : size,
+                   height: fitsPanel ? proxy.size.height : size)
         }
     }
 

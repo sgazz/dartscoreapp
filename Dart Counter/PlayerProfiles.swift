@@ -240,7 +240,7 @@ struct PlayerProfilesView: View {
     var showsCloseButton = true
 
     var body: some View {
-        NavigationStack {
+        ScreenStack {
             List {
                 if store.profiles.isEmpty {
                     ContentUnavailableView("Nema profila", systemImage: "person.crop.circle.badge.plus", description: Text("Napravi profil sa avatarom ili fotografijom."))
@@ -288,7 +288,7 @@ struct PlayerProfilesView: View {
             .navigationTitle("Profili igrača")
             .toolbar {
                 if showsCloseButton {
-                    ToolbarItem(placement: .cancellationAction) { Button("Gotovo") { dismiss() } }
+                    ToolbarItem(placement: .screenBack) { ScreenBack(fallback: "Gotovo") { dismiss() } }
                 }
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button("Uvezi", systemImage: "square.and.arrow.down") { importing = true }
@@ -297,10 +297,10 @@ struct PlayerProfilesView: View {
             }
         }
         .frame(idealWidth: 680, idealHeight: 650)
-        .sheet(isPresented: $showNewProfile) { ProfileEditorView().frame(idealWidth: 680, idealHeight: 650) }
-        .sheet(item: $editorProfile) { ProfileEditorView(profile: $0).frame(idealWidth: 680, idealHeight: 650) }
-        .sheet(item: $exportProfile) { ProfileExportPreview(profile: $0).frame(idealWidth: 680, idealHeight: 650) }
-        .sheet(item: $statisticsProfile) { PlayerStatisticsView(profile: $0) }
+        .appScreen(isPresented: $showNewProfile) { ProfileEditorView().frame(idealWidth: 680, idealHeight: 650) }
+        .appScreen(item: $editorProfile) { ProfileEditorView(profile: $0).frame(idealWidth: 680, idealHeight: 650) }
+        .appScreen(item: $exportProfile) { ProfileExportPreview(profile: $0).frame(idealWidth: 680, idealHeight: 650) }
+        .appScreen(item: $statisticsProfile) { PlayerStatisticsView(profile: $0) }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.dartPlayerProfile]) { result in
             do {
                 let url = try result.get()
@@ -346,6 +346,12 @@ private struct ProfileEditorView: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var nameError: String?
 
+    private var changed: Bool {
+        name != (profile?.name ?? "") || colorIndex != (profile?.colorIndex ?? 0)
+            || avatarSymbol != (profile?.avatarSymbol ?? "person.fill")
+            || photoData != profile?.photoData || logoData != profile?.logoData
+    }
+
     init(profile: PlayerProfile? = nil) {
         self.profile = profile
         _name = State(initialValue: profile?.name ?? "")
@@ -356,7 +362,7 @@ private struct ProfileEditorView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        ScreenStack {
             Form {
                 Section("PREGLED") {
                     HStack { Spacer(); ProfileAvatarView(profile: previewProfile, size: 110); Spacer() }
@@ -427,7 +433,7 @@ private struct ProfileEditorView: View {
             .sportsScreen()
             .navigationTitle(profile == nil ? "Novi profil" : "Uredi profil")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Otkaži") { dismiss() } }
+                ToolbarItem(placement: .screenBack) { ScreenBack(fallback: "Otkaži", confirm: changed) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Sačuvaj") {
                         let saved: Bool
@@ -468,7 +474,7 @@ private struct ProfileExportPreview: View {
     @State private var saving = false
 
     var body: some View {
-        NavigationStack {
+        ScreenStack {
             VStack(spacing: 22) {
                 Text("PREGLED SADRŽAJA").font(.caption.bold()).foregroundStyle(.secondary)
                 ProfileAvatarView(profile: profile, size: 128)
@@ -495,7 +501,7 @@ private struct ProfileExportPreview: View {
             .padding(24)
             .sportsScreen()
             .navigationTitle("Podeli profil")
-            .toolbar { Button("Gotovo") { dismiss() } }
+            .toolbar { ToolbarItem(placement: usesFullScreens ? .screenBack : .automatic) { ScreenBack(fallback: "Gotovo") { dismiss() } } }
         }
         .fileExporter(isPresented: $saving, document: PlayerProfileDocument(profile: profile, matches: MatchHistoryStore.shared.records(for: profile)), contentType: .dartPlayerProfile, defaultFilename: "\(profile.name).dartprofile") { _ in }
     }

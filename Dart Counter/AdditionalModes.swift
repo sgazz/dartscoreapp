@@ -22,15 +22,19 @@ struct ModeDescription: View {
 
 @MainActor
 final class CricketStore: ObservableObject {
+    let tracker: ModeTracker
     static let targets = [20, 19, 18, 17, 16, 15, 25]
     @Published var names: [String]
     @Published var scores: [Int]
     @Published var marks: [[Int: Int]]
     @Published var active = 0
     @Published var dartsInTurn = 0
+    @Published var aim: Int?
     @Published var winner: Int?
 
-    init(names: [String]) {
+    init(names: [String], profiles: [UUID?] = [], sink: ModeResults? = nil) {
+        tracker = ModeTracker(.cricket, names: names, profiles: profiles, sink: sink)
+
         self.names = names
         scores = Array(repeating: 0, count: names.count)
         marks = Array(repeating: [:], count: names.count)
@@ -38,12 +42,16 @@ final class CricketStore: ObservableObject {
 
     func hit(_ target: Int, multiplier: Int) {
         guard winner == nil, Self.targets.contains(target), (1...3).contains(multiplier) else { return }
+        tracker.players[active].noteAim(aim, actual: target)
+        aim = nil
+        tracker.players[active].record(target: target, multiplier: multiplier)
         let old = marks[active][target, default: 0]
         let new = old + multiplier
         marks[active][target] = min(3, new)
         FeedbackManager.shared.play(.tap)
         let overflow = max(0, new - 3)
         let opponentsOpen = marks.indices.contains { $0 != active && marks[$0][target, default: 0] < 3 }
+        tracker.players[active].marks += opponentsOpen ? multiplier : min(3 - old, multiplier)
         if overflow > 0 && opponentsOpen { scores[active] += overflow * target }
         dartsInTurn += 1
         checkWinner()
@@ -55,6 +63,9 @@ final class CricketStore: ObservableObject {
 
     func miss() {
         guard winner == nil else { return }
+        tracker.players[active].noteAim(aim, actual: nil)
+        aim = nil
+        tracker.players[active].record(target: nil, multiplier: 0)
         dartsInTurn += 1
         if dartsInTurn == 3 {
             active = (active + 1) % names.count
@@ -65,7 +76,11 @@ final class CricketStore: ObservableObject {
     private func checkWinner() {
         let closed = Self.targets.allSatisfy { marks[active][$0, default: 0] >= 3 }
         let leading = scores.indices.allSatisfy { $0 == active || scores[active] >= scores[$0] }
-        if closed && leading { winner = active; FeedbackManager.shared.play(.success) }
+        if closed && leading {
+            winner = active
+            tracker.finish(winner: active, scores: scores)
+            FeedbackManager.shared.play(.success)
+        }
     }
 }
 
@@ -73,12 +88,14 @@ struct CricketSetupView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var playerCount = 2
     @State private var names = Array(repeating: "", count: 4)
+    @State private var profileIDs = [UUID?](repeating: nil, count: 4)
     @State private var store: CricketStore?
+    @State private var paused = false
 
     var body: some View {
-        NavigationStack {
+        ScreenStack {
             Group {
-                if let store { CricketGameView(store: store) { self.store = nil } }
+                if let store, !paused { CricketGameView(store: store) { self.store = nil } }
                 else {
                     Form {
                         Section {
@@ -89,26 +106,41 @@ struct CricketSetupView: View {
                                 ForEach(1...4, id: \.self) { Text("\($0)").tag($0) }
                             }.pickerStyle(.segmented)
                         }
-                        Section("IMENA") {
+                        Section {
                             ForEach(0..<playerCount, id: \.self) { index in
-                                TextField("Igrač \(index + 1)", text: $names[index])
+                                ModeNameField(number: index + 1, name: $names[index], profileID: $profileIDs[index], used: Array(profileIDs.prefix(playerCount)))
                             }
+                        } header: {
+                            Text("IMENA")
+                        } footer: {
+                            Text("Izaberi profil za ličnu statistiku. Ručni unos je gost.")
                         }
-                        Button("Započni Cricket", systemImage: "play.fill") {
-                            let cleaned = names.prefix(playerCount).enumerated().map { index, name in
-                                let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                                return value.isEmpty ? String(localized: "Igrač \(index + 1)") : value
+                        if paused {
+                            Button("Nastavi partiju", systemImage: "play.fill") { paused = false }
+                        } else {
+                            Button("Započni Cricket", systemImage: "play.fill") {
+                                let cleaned = names.prefix(playerCount).enumerated().map { index, name in
+                                    let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    return value.isEmpty ? String(localized: "Igrač \(index + 1)") : value
+                                }
+                                store = CricketStore(names: cleaned, profiles: profileIDs)
                             }
-                            store = CricketStore(names: cleaned)
+                            .sportsButton(prominent: true)
+                            .frame(maxWidth: .infinity)
                         }
-                        .sportsButton(prominent: true)
-                        .frame(maxWidth: .infinity)
                     }
                     .sportsScreen()
                     .navigationTitle("Cricket")
                 }
             }
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Gotovo") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .screenBack) {
+                    ScreenBack(confirm: paused) {
+                        if usesFullScreens && store != nil && !paused { paused = true }
+                        else { dismiss() }
+                    }
+                }
+            }
         }
     }
 }
@@ -135,6 +167,12 @@ private struct CricketGameView: View {
                         .padding().background(index == store.active ? DartPalette.red.opacity(0.14) : DartPalette.offWhite.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
                     }
                 }
+                Picker("Cilj sledeće strelice", selection: $store.aim) {
+                    Text("Bez cilja").tag(Int?.none)
+                    ForEach(CricketStore.targets, id: \.self) { number in
+                        Text(number == 25 ? "Bull" : String(number)).tag(Optional(number))
+                    }
+                }.pickerStyle(.menu)
                 Picker("Pogodak", selection: $multiplier) {
                     Text("Single").tag(1); Text("Double").tag(2); Text("Triple").tag(3)
                 }.pickerStyle(.segmented)
@@ -167,10 +205,20 @@ private struct CricketGameView: View {
 struct TrainingHubView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var mode = 0
+    @ObservedObject private var profiles = PlayerProfileStore.shared
+    @State private var playerID: UUID?
+    private var participant: ModePlayer {
+        let profile = profiles.profiles.first { $0.id == playerID }
+        return ModePlayer(name: profile?.name ?? String(localized: "Gost"), profileID: profile?.id)
+    }
 
     var body: some View {
-        NavigationStack {
+        ScreenStack {
             VStack {
+                Picker("Igrač", selection: $playerID) {
+                    Text("Gost").tag(UUID?.none)
+                    ForEach(profiles.profiles) { player in Text(player.name).tag(Optional(player.id)) }
+                }.pickerStyle(.menu).padding(.horizontal)
                 Picker("Trening", selection: $mode) {
                     Text("Around").tag(0)
                     Text("Bob’s 27").tag(1)
@@ -178,15 +226,19 @@ struct TrainingHubView: View {
                 }.pickerStyle(.segmented).padding()
                 ModeDescription("Vežbaj preciznost, double polja i checkout kombinacije kroz ciljane izazove.", icon: "figure.archery")
                     .padding(.horizontal)
-                switch mode {
-                case 0: AroundClockView()
-                case 1: Bobs27View()
-                default: CheckoutPracticeView()
+                ScrollView {
+                    Group {
+                        switch mode {
+                        case 0: AroundClockView(player: participant)
+                        case 1: Bobs27View(player: participant)
+                        default: CheckoutPracticeView(player: participant)
+                        }
+                    }.id(playerID)
                 }
             }
             .sportsScreen()
             .navigationTitle("Trening")
-            .toolbar { Button("Gotovo") { dismiss() } }
+            .toolbar { ToolbarItem(placement: usesFullScreens ? .screenBack : .automatic) { ScreenBack(fallback: "Gotovo") { dismiss() } } }
         }
         .onAppear { IdleTimerManager.shared.setGameActive(true) }
         .onDisappear { IdleTimerManager.shared.setGameActive(false) }
@@ -194,9 +246,17 @@ struct TrainingHubView: View {
 }
 
 private struct AroundClockView: View {
-    @State private var target = 1
-    @State private var darts = 0
+    let player: ModePlayer
+    @State private var round: PracticeRound
     @State private var finished = false
+    private var target: Int { round.number }
+    private var darts: Int { round.player.darts }
+
+    init(player: ModePlayer) {
+        self.player = player
+        _round = State(initialValue: PracticeRound(player: player))
+    }
+
     var body: some View {
         VStack(spacing: 24) {
             Text("POGODI").font(.caption.bold()).foregroundStyle(.secondary)
@@ -207,22 +267,36 @@ private struct AroundClockView: View {
                 VStack { aroundButtons }
             }
             .sportsButton(prominent: true).controlSize(.large)
-            Button("Reset") { target = 1; darts = 0; finished = false }.sportsButton()
+            Button("Reset") { round = PracticeRound(player: player); finished = false }.sportsButton()
             Spacer()
-        }.padding().alert("Krug završen sa \(darts) strelica!", isPresented: $finished) { Button("Ponovo") { target = 1; darts = 0 } }
+        }.padding().alert("Krug završen sa \(darts) strelica!", isPresented: $finished) { Button("Ponovo") { round = PracticeRound(player: player) } }
     }
 
     @ViewBuilder private var aroundButtons: some View {
-        Button("Miss") { darts += 1 }
-        Button("Pogodak") { darts += 1; if target == 21 { finished = true } else { target += 1 } }
+        Button("Miss") { record(false) }
+        Button("Pogodak") { record(true) }
+    }
+
+    private func record(_ hit: Bool) {
+        if let result = round.around(hit) {
+            ModeResults.shared.add(result)
+            finished = true
+        }
     }
 }
 
 private struct Bobs27View: View {
-    @State private var target = 1
-    @State private var score = 27
-    @State private var hits = 0
-    @State private var dart = 1
+    let player: ModePlayer
+    @State private var round: PracticeRound
+    private var target: Int { round.number }
+    private var score: Int { round.score }
+    private var dart: Int { round.dart }
+
+    init(player: ModePlayer) {
+        self.player = player
+        _round = State(initialValue: PracticeRound(player: player))
+    }
+
     var body: some View {
         VStack(spacing: 18) {
             Text("BOB’S 27").font(.title.bold())
@@ -236,7 +310,7 @@ private struct Bobs27View: View {
                 }
                 .sportsButton(prominent: true).controlSize(.large)
             }
-            Button("Reset") { target = 1; score = 27; hits = 0; dart = 1 }.sportsButton()
+            Button("Reset") { round = PracticeRound(player: player) }.sportsButton()
             Spacer()
         }.padding()
     }
@@ -245,15 +319,12 @@ private struct Bobs27View: View {
         Button("Pogodak") { throwDart(hit: true) }
     }
     private func throwDart(hit: Bool) {
-        if hit { hits += 1 }
-        if dart == 3 {
-            score += hits > 0 ? hits * target * 2 : -(target * 2)
-            target += 1; dart = 1; hits = 0
-        } else { dart += 1 }
+        if let result = round.bobs(hit) { ModeResults.shared.add(result) }
     }
 }
 
 private struct CheckoutPracticeView: View {
+    let player: ModePlayer
     @State private var target = 40
     @State private var attempts = 0
     @State private var completed = 0
@@ -275,7 +346,12 @@ private struct CheckoutPracticeView: View {
         Button("Nije uspelo") { next(success: false) }
         Button("Checkout!") { next(success: true) }
     }
-    private func next(success: Bool) { attempts += 1; if success { completed += 1 }; target = randomCheckout() }
+    private func next(success: Bool) {
+        ModeResults.shared.add(PracticeRound.checkout(player: player, target: target, success: success))
+        attempts += 1
+        if success { completed += 1 }
+        target = randomCheckout()
+    }
     private func randomCheckout() -> Int {
         let options = (2...170).filter { CheckoutTable.suggestion(for: $0, doubleOut: true) != nil }
         return options.randomElement() ?? 40
@@ -286,6 +362,8 @@ private struct CheckoutPracticeView: View {
 
 struct PartyGamesView: View {
     @Environment(\.dismiss) private var dismiss
+    @State private var playing = false
+    @State private var paused = false
     private let mode: Int
 
     init(initialMode: Int = 0) {
@@ -293,17 +371,24 @@ struct PartyGamesView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        ScreenStack {
             Group {
                 switch mode {
-                case 0: HighscoreModeView()
-                case 1: ShanghaiModeView()
-                default: KillerModeView()
+                case 0: HighscoreModeView(playing: $playing, paused: $paused)
+                case 1: ShanghaiModeView(playing: $playing, paused: $paused)
+                default: KillerModeView(playing: $playing, paused: $paused)
                 }
             }
             .sportsScreen()
             .navigationTitle(["Highscore", "Shanghai", "Killer"][mode])
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Gotovo") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .screenBack) {
+                    ScreenBack(confirm: paused) {
+                        if usesFullScreens && playing && !paused { paused = true }
+                        else { dismiss() }
+                    }
+                }
+            }
         }
         .onAppear { IdleTimerManager.shared.setGameActive(true) }
         .onDisappear { IdleTimerManager.shared.setGameActive(false) }
@@ -313,12 +398,31 @@ struct PartyGamesView: View {
 private struct PartySetup: View {
     let title: String
     let description: LocalizedStringKey
-    let start: ([String]) -> Void
+    let start: ([String], [UUID?]) -> Void
+    let resume: (() -> Void)?
+    @State private var replace = false
     @State private var count = 2
     @State private var names = Array(repeating: "", count: 4)
+    @State private var profileIDs = [UUID?](repeating: nil, count: 4)
+
+    init(title: String, description: LocalizedStringKey, previous: [ModePlayer]?, resume: (() -> Void)?, start: @escaping ([String], [UUID?]) -> Void) {
+        self.title = title
+        self.description = description
+        self.resume = resume
+        self.start = start
+        if let previous {
+            _count = State(initialValue: previous.count)
+            _profileIDs = State(initialValue: previous.map(\.profileID) + Array(repeating: nil, count: 4 - previous.count))
+            _names = State(initialValue: previous.map(\.name) + Array(repeating: "", count: max(0, 4 - previous.count)))
+        }
+    }
 
     var body: some View {
         Form {
+            if let resume {
+                Button("Nastavi partiju", systemImage: "play.fill", action: resume)
+                    .sportsButton(prominent: true)
+            }
             Section {
                 ModeDescription(description, icon: "info.circle.fill")
             }
@@ -328,25 +432,38 @@ private struct PartySetup: View {
                 }
                 .pickerStyle(.segmented)
             }
-            Section("IMENA") {
+            Section {
                 ForEach(0..<count, id: \.self) { index in
-                    TextField("Igrač \(index + 1)", text: $names[index])
+                    ModeNameField(number: index + 1, name: $names[index], profileID: $profileIDs[index], used: Array(profileIDs.prefix(count)))
                 }
+            } header: {
+                Text("IMENA")
+            } footer: {
+                Text("Izaberi profil za ličnu statistiku. Ručni unos je gost.")
             }
             Button("Započni \(title)", systemImage: "play.fill") {
-                start(names.prefix(count).enumerated().map { index, name in
-                    let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                    return clean.isEmpty ? String(localized: "Igrač \(index + 1)") : clean
-                })
+                if resume == nil { startMatch() } else { replace = true }
+            }
+            .confirmationDialog("Zameniti sačuvanu partiju?", isPresented: $replace, titleVisibility: .visible) {
+                Button("Nova partija", role: .destructive, action: startMatch)
+                Button("Otkaži", role: .cancel) {}
             }
             .sportsButton(prominent: true)
             .frame(maxWidth: .infinity)
         }
     }
+
+    private func startMatch() {
+        start(names.prefix(count).enumerated().map { index, name in
+            let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            return clean.isEmpty ? String(localized: "Igrač \(index + 1)") : clean
+        }, Array(profileIDs.prefix(count)))
+    }
 }
 
 @MainActor
-private final class HighscoreStore: ObservableObject {
+final class HighscoreStore: ObservableObject {
+    let tracker: ModeTracker
     let names: [String]
     let rounds: Int
     @Published var scores: [Int]
@@ -355,17 +472,26 @@ private final class HighscoreStore: ObservableObject {
     @Published var value = 60.0
     @Published var finished = false
 
-    init(names: [String], rounds: Int = 10) {
+    init(names: [String], rounds: Int = 10, profiles: [UUID?] = [], sink: ModeResults? = nil) {
+        tracker = ModeTracker(.highscore, names: names, profiles: profiles, sink: sink)
+
         self.names = names; self.rounds = rounds
         scores = Array(repeating: 0, count: names.count)
     }
 
     func submit() {
         guard !finished else { return }
+        tracker.players[active].rounds.append(Int(value))
         scores[active] += Int(value)
         FeedbackManager.shared.play(.tap)
         if active == names.count - 1 {
-            if round == rounds { finished = true; FeedbackManager.shared.play(.success) }
+            if round == rounds {
+                finished = true
+                if let best = scores.indices.max(by: { scores[$0] < scores[$1] }) {
+                    tracker.finish(winner: best, scores: scores)
+                }
+                FeedbackManager.shared.play(.success)
+            }
             else { round += 1; active = 0 }
         } else { active += 1 }
         value = 60
@@ -373,10 +499,20 @@ private final class HighscoreStore: ObservableObject {
 }
 
 private struct HighscoreModeView: View {
+    @Binding var playing: Bool
+    @Binding var paused: Bool
     @State private var store: HighscoreStore?
     var body: some View {
-        if let store { HighscoreGame(store: store) { self.store = nil } }
-        else { PartySetup(title: "Highscore", description: "Sakupi najveći ukupan rezultat tokom deset rundi.") { store = HighscoreStore(names: $0) } }
+        if let store, !paused {
+            HighscoreGame(store: store) { self.store = nil; playing = false }
+        } else {
+            PartySetup(title: "Highscore", description: "Sakupi najveći ukupan rezultat tokom deset rundi.",
+                       previous: store?.tracker.players, resume: paused ? { paused = false } : nil) { names, profiles in
+                store = HighscoreStore(names: names, profiles: profiles)
+                playing = true
+                paused = false
+            }
+        }
     }
 }
 
@@ -400,7 +536,8 @@ private struct HighscoreGame: View {
 }
 
 @MainActor
-private final class ShanghaiStore: ObservableObject {
+final class ShanghaiStore: ObservableObject {
+    let tracker: ModeTracker
     let names: [String]
     @Published var scores: [Int]
     @Published var active = 0
@@ -408,13 +545,21 @@ private final class ShanghaiStore: ObservableObject {
     @Published var darts = 0
     @Published var hits: Set<Int> = []
     @Published var winnerIndex: Int?
-    init(names: [String]) { self.names = names; scores = Array(repeating: 0, count: names.count) }
+    init(names: [String], profiles: [UUID?] = [], sink: ModeResults? = nil) {
+        tracker = ModeTracker(.shanghai, names: names, profiles: profiles, sink: sink)
+        self.names = names
+        scores = Array(repeating: 0, count: names.count)
+    }
     func hit(_ multiplier: Int) {
         guard winnerIndex == nil else { return }
+        tracker.players[active].record(target: target, multiplier: multiplier)
+        defer {
+            if let winnerIndex { tracker.finish(winner: winnerIndex, scores: scores) }
+        }
         if multiplier > 0 { scores[active] += target * multiplier; hits.insert(multiplier) }
         darts += 1
         if darts == 3 {
-            if hits == Set([1, 2, 3]) { winnerIndex = active; FeedbackManager.shared.play(.success); return }
+            if hits == Set([1, 2, 3]) { tracker.players[active].shanghai = true; winnerIndex = active; FeedbackManager.shared.play(.success); return }
             hits = []; darts = 0
             if active == names.count - 1 {
                 active = 0
@@ -426,10 +571,20 @@ private final class ShanghaiStore: ObservableObject {
 }
 
 private struct ShanghaiModeView: View {
+    @Binding var playing: Bool
+    @Binding var paused: Bool
     @State private var store: ShanghaiStore?
     var body: some View {
-        if let store { ShanghaiGame(store: store) { self.store = nil } }
-        else { PartySetup(title: "Shanghai", description: "Pogađaj redom brojeve 1–20; Single, Double i Triple u istoj rundi donose trenutnu pobedu.") { store = ShanghaiStore(names: $0) } }
+        if let store, !paused {
+            ShanghaiGame(store: store) { self.store = nil; playing = false }
+        } else {
+            PartySetup(title: "Shanghai", description: "Pogađaj redom brojeve 1–20; Single, Double i Triple u istoj rundi donose trenutnu pobedu.",
+                       previous: store?.tracker.players, resume: paused ? { paused = false } : nil) { names, profiles in
+                store = ShanghaiStore(names: names, profiles: profiles)
+                playing = true
+                paused = false
+            }
+        }
     }
 }
 
@@ -458,7 +613,8 @@ private struct ShanghaiGame: View {
 }
 
 @MainActor
-private final class KillerStore: ObservableObject {
+final class KillerStore: ObservableObject {
+    let tracker: ModeTracker
     let names: [String]
     let numbers: [Int]
     @Published var lives: [Int]
@@ -467,19 +623,30 @@ private final class KillerStore: ObservableObject {
     @Published var darts = 0
     @Published var multiplier = 1
     @Published var winnerIndex: Int?
-    init(names: [String]) {
+    init(names: [String], profiles: [UUID?] = [], sink: ModeResults? = nil) {
+        tracker = ModeTracker(.killer, names: names, profiles: profiles, sink: sink)
+
         self.names = names; numbers = Array(1...names.count)
         lives = Array(repeating: 3, count: names.count); marks = Array(repeating: 0, count: names.count)
     }
     func hit(player target: Int?) {
         guard winnerIndex == nil else { return }
+        let wasKiller = marks[active] == 3
+        tracker.players[active].record(target: target.map { numbers[$0] }, multiplier: target == nil ? 0 : multiplier)
         if let target, lives[target] > 0 {
             if marks[active] < 3, target == active { marks[active] = min(3, marks[active] + multiplier) }
-            else if marks[active] == 3, target != active { lives[target] = max(0, lives[target] - multiplier) }
+            else if wasKiller, target != active {
+                lives[target] = max(0, lives[target] - multiplier)
+                tracker.players[target].livesLost = 3 - lives[target]
+                if lives[target] == 0 { tracker.players[active].eliminations += 1 }
+            }
+            if !wasKiller && marks[active] == 3 {
+                tracker.players[active].killerAt = tracker.players[active].darts
+            }
         }
         darts += 1
         let alive = lives.indices.filter { lives[$0] > 0 }
-        if alive.count == 1 { winnerIndex = alive[0]; FeedbackManager.shared.play(.success); return }
+        if alive.count == 1 { tracker.finish(winner: alive[0], scores: lives); winnerIndex = alive[0]; FeedbackManager.shared.play(.success); return }
         if darts == 3 {
             darts = 0
             repeat { active = (active + 1) % names.count } while lives[active] == 0
@@ -488,10 +655,20 @@ private final class KillerStore: ObservableObject {
 }
 
 private struct KillerModeView: View {
+    @Binding var playing: Bool
+    @Binding var paused: Bool
     @State private var store: KillerStore?
     var body: some View {
-        if let store { KillerGame(store: store) { self.store = nil } }
-        else { PartySetup(title: "Killer", description: "Postani Killer pogađanjem svog broja, a zatim oduzimaj živote protivnicima.") { store = KillerStore(names: $0) } }
+        if let store, !paused {
+            KillerGame(store: store) { self.store = nil; playing = false }
+        } else {
+            PartySetup(title: "Killer", description: "Postani Killer pogađanjem svog broja, a zatim oduzimaj živote protivnicima.",
+                       previous: store?.tracker.players, resume: paused ? { paused = false } : nil) { names, profiles in
+                store = KillerStore(names: names, profiles: profiles)
+                playing = true
+                paused = false
+            }
+        }
     }
 }
 

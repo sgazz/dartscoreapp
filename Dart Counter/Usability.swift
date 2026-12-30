@@ -126,7 +126,7 @@ struct UsabilitySettingsView: View {
     var showsCloseButton = true
 
     var body: some View {
-        NavigationStack {
+        ScreenStack {
             Form {
                 Section("POVRATNA INFORMACIJA") {
                     Toggle("Zvukovi", systemImage: "speaker.wave.2.fill", isOn: binding(\.soundEnabled))
@@ -150,7 +150,9 @@ struct UsabilitySettingsView: View {
             .sportsScreen()
             .navigationTitle("Podešavanja")
             .toolbar {
-                if showsCloseButton { Button("Gotovo") { dismiss() } }
+                if showsCloseButton {
+                    ToolbarItem(placement: usesFullScreens ? .screenBack : .automatic) { ScreenBack { dismiss() } }
+                }
             }
         }
         .preferredColorScheme(store.preferences.theme.colorScheme)

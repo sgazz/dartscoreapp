@@ -74,15 +74,15 @@ struct ResultQRReader: View {
         }
         .alert("Nije pronađen QR kod sa veb-linkom.", isPresented: $error) {}
         #if os(iOS)
-        .sheet(isPresented: $camera) {
-            NavigationStack {
+        .appScreen(isPresented: $camera) {
+            ScreenStack {
                 CameraQR { raw in
                     camera = false
                     if let url = ResultQR.link(raw) { options = [url] }
                     else { error = true }
                 }
                 .navigationTitle("Dodirni QR kod")
-                .toolbar { Button("Otkaži") { camera = false } }
+                .toolbar { ToolbarItem(placement: usesFullScreens ? .screenBack : .automatic) { ScreenBack(fallback: "Otkaži") { camera = false } } }
             }
         }
         #endif
