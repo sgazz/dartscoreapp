@@ -134,17 +134,25 @@ struct UsabilitySettingsView: View {
                 }
                 Section("TOKOM PARTIJE") {
                     Toggle("Ekran ostaje uključen", systemImage: "sun.max.fill", isOn: binding(\.keepScreenAwake))
-                    Text("Važi samo dok je otvoren ekran aktivne partije.").font(.caption).foregroundStyle(.secondary)
+                    Text("Važi samo dok je otvoren ekran aktivne partije.").font(.scoreNote).foregroundStyle(.secondary)
                 }
                 Section("IZGLED") {
+                    #if os(macOS)
+                    MacSizePicker()
+                    #endif
+                    #if os(macOS)
+                    Text("Tema").font(.scoreBody.bold())
+                    macSegments(AppTheme.allCases, selection: binding(\.theme)) { $0.title }
+                    #else
                     Picker("Tema", selection: binding(\.theme)) {
                         ForEach(AppTheme.allCases) { Text($0.title).tag($0) }
                     }.pickerStyle(.segmented)
+                    #endif
                 }
                 BackupSection()
                 Section("PRISTUPAČNOST") {
                     Label("Podržani su VoiceOver i Dynamic Type", systemImage: "accessibility")
-                    Text("Kontrole imaju minimalnu visinu od 44 pt i opisne oznake za čitač ekrana.").font(.caption).foregroundStyle(.secondary)
+                    Text("Kontrole imaju minimalnu visinu od 44 pt i opisne oznake za čitač ekrana.").font(.scoreNote).foregroundStyle(.secondary)
                 }
             }
             .sportsScreen()

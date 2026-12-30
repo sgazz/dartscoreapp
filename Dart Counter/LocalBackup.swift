@@ -143,7 +143,7 @@ struct BackupSection: View {
                 } catch { failed = true }
             }
             Button("Vrati iz kopije", systemImage: "arrow.counterclockwise") { importing = true }
-            Text("Kopija sadrži profile, istoriju, karijere, priloge, podešavanja, sačuvani meč i kup. Datoteka nije šifrovana. Čuvaj je na sigurnom mestu.").font(.caption)
+            Text("Kopija sadrži profile, istoriju, karijere, priloge, podešavanja, sačuvani meč i kup. Datoteka nije šifrovana. Čuvaj je na sigurnom mestu.").font(.scoreNote)
         }
         .fileExporter(isPresented: $exporting, document: file, contentType: .propertyList, defaultFilename: "DartScore-Backup") {
             if case .failure = $0 { failed = true }

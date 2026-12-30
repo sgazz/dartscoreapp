@@ -12,15 +12,18 @@ struct Dart_CounterApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
-                #if os(macOS)
+            #if os(macOS)
+            MacDisplayRoot()
                 .frame(minWidth: 900, minHeight: 640)
                 .background(FullScreenOnLaunch())
-                #endif
+            #else
+            ContentView()
+            #endif
         }
         #if os(macOS)
         .defaultSize(width: 1240, height: 820)
         .windowResizability(.contentMinSize)
+        .commands { MacDisplayCommands() }
         #endif
     }
 }

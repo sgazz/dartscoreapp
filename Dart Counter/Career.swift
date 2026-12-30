@@ -140,7 +140,7 @@ struct CareerView: View {
                         Text("Prvo napravi profil igrača.")
                     }
                 }
-                .padding().frame(maxWidth: 620)
+                .padding().frame(maxWidth: desktopSize(620, mac: 940))
             }
             .background { CareerBackground() }
             .navigationTitle("Karijera")
@@ -182,7 +182,7 @@ struct CareerView: View {
             TrophyRoom(player: player).detailBack()
         } label: {
             HStack {
-                Label("Vitrina trofeja i medalja", systemImage: "trophy.fill").font(.headline)
+                Label("Vitrina trofeja i medalja", systemImage: "trophy.fill").font(.scoreHeading)
                 Spacer()
                 Image(systemName: "chevron.right")
             }.padding().foregroundStyle(DartPalette.cream)
@@ -193,7 +193,7 @@ struct CareerView: View {
             SeasonDashboard(player: player).detailBack()
         } label: {
             HStack {
-                Label("Statistika po sezonama", systemImage: "chart.xyaxis.line").font(.headline)
+                Label("Statistika po sezonama", systemImage: "chart.xyaxis.line").font(.scoreHeading)
                 Spacer()
                 Image(systemName: "chevron.right")
             }.padding().foregroundStyle(Color.white)
@@ -204,26 +204,26 @@ struct CareerView: View {
             CareerCVScreen(player: player).detailBack()
         } label: {
             HStack {
-                Label("Sportski CV (PDF)", systemImage: "doc.richtext").font(.headline)
+                Label("Sportski CV (PDF)", systemImage: "doc.richtext").font(.scoreHeading)
                 Spacer()
                 Image(systemName: "chevron.right")
             }.padding().foregroundStyle(.white)
                 .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 16))
                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(DartPalette.red.opacity(0.65)))
         }.buttonStyle(.plain)
-        Text("Takmičenja").font(.headline)
+        Text("Takmičenja").font(.scoreHeading)
         if rows.isEmpty { Text("Još nema nastupa na takmičenjima.").foregroundStyle(.secondary) }
         ForEach(rows) { row in
             Button { draft = row } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text(row.title).font(.headline)
+                        Text(row.title).font(.scoreHeading)
                         Spacer()
                         Image(systemName: "chevron.right")
                     }
                     Text(row.date, style: .date)
                     Text([row.location, row.discipline, row.category].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.subheadline)
+                        .font(.scoreBody)
                     switch row.status {
                     case .planned: Text("Planirano")
                     case .ongoing: Text("U toku")
@@ -267,7 +267,7 @@ struct CareerView: View {
             Label("Uvoz iz CSV datoteke", systemImage: "tablecells.badge.ellipsis")
                 .frame(maxWidth: .infinity, minHeight: 44)
         }.buttonStyle(.bordered)
-        Text("JSON sadrži i imena protivnika. Uvoz je moguć samo za isti profil.").font(.caption)
+        Text("JSON sadrži i imena protivnika. Uvoz je moguć samo za isti profil.").font(.scoreNote)
     }
 }
 
@@ -313,7 +313,7 @@ private struct CareerEditor: View {
                     }
                     TextField("Uspeh ili priznanje", text: $entry.achievement)
                     if entry.status != .finished {
-                        Text("Priznanja se prikazuju po završetku takmičenja.").font(.caption)
+                        Text("Priznanja se prikazuju po završetku takmičenja.").font(.scoreNote)
                     }
                     TextField("Izvor rezultata", text: $entry.source)
                     ResultQRReader(source: $entry.source)
@@ -672,10 +672,10 @@ private struct TrophyRoom: View {
                             .shadow(radius: 3).accessibilityAddTraits(.isHeader)
                         ForEach(entries) { entry in
                             VStack(alignment: .leading, spacing: 8) {
-                                Text(entry.title).font(.headline)
-                                Text(entry.date, style: .date).font(.caption)
+                                Text(entry.title).font(.scoreHeading)
+                                Text(entry.date, style: .date).font(.scoreNote)
                                 let detail = [entry.location, entry.discipline, entry.category].filter { !$0.isEmpty }
-                                if !detail.isEmpty { Text(detail.joined(separator: " · ")).font(.subheadline) }
+                                if !detail.isEmpty { Text(detail.joined(separator: " · ")).font(.scoreBody) }
                                 AwardLabels(entry: entry)
                                 if !entry.placement.isEmpty { LabeledContent("Plasman", value: entry.placement) }
                             }.frame(maxWidth: .infinity, alignment: .leading).padding()
@@ -684,7 +684,7 @@ private struct TrophyRoom: View {
                         }
                     }
                 }
-            }.frame(maxWidth: 620).padding()
+            }.frame(maxWidth: desktopSize(620, mac: 940)).padding()
         }.background { CareerBackground() }
             .navigationTitle("Vitrina trofeja i medalja")
             .environment(\.colorScheme, .dark)
@@ -765,7 +765,7 @@ private struct SeasonDashboard: View {
                             Text("Sve sezone").tag(String?.none)
                             ForEach(seasons.reversed()) { item in Text(item.title).tag(Optional(item.title)) }
                         }.pickerStyle(.menu).tint(DartPalette.cream)
-                        LabeledContent("Procenat pobeda", value: rate(totals)).font(.headline)
+                        LabeledContent("Procenat pobeda", value: rate(totals)).font(.scoreHeading)
                         Divider()
                         LabeledContent("Nastupi", value: totals.events.formatted())
                         LabeledContent("Priznanja", value: totals.awards.formatted())
@@ -776,7 +776,7 @@ private struct SeasonDashboard: View {
                         if totals.walkovers > 0 { LabeledContent("Bez igre", value: totals.walkovers.formatted()) }
                         if totals.unknown > 0 { LabeledContent("Nepoznat ishod", value: totals.unknown.formatted()) }
                         Text("Samo završeni nastupi. Procenat pobeda uključuje pobede, poraze i nerešene mečeve.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.scoreNote).foregroundStyle(.secondary)
                     }
                 }.padding().frame(maxWidth: .infinity, alignment: .leading)
                     .background(.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 18))
@@ -796,7 +796,7 @@ private struct SeasonDashboard: View {
                         }.padding().background(.black.opacity(0.74), in: RoundedRectangle(cornerRadius: 16))
                     }
                 }
-            }.padding().frame(maxWidth: 620)
+            }.padding().frame(maxWidth: desktopSize(620, mac: 940))
         }.background { CareerBackground() }
             .navigationTitle("Statistika po sezonama")
             .environment(\.colorScheme, .dark)
@@ -808,9 +808,9 @@ private struct SeasonDashboard: View {
 
     private func charts(_ points: [CareerTrendPoint]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            if season == nil { Text("Poređenje sezona").font(.headline) }
-            else { Text("Napredak po nastupima").font(.headline) }
-            Text("Procenat pobeda").font(.subheadline.bold())
+            if season == nil { Text("Poređenje sezona").font(.scoreHeading) }
+            else { Text("Napredak po nastupima").font(.scoreHeading) }
+            Text("Procenat pobeda").font(.scoreBody.bold())
             if points.contains(where: { $0.totals.winRate != nil }) {
                 Chart(points) { point in
                     if let value = point.totals.winRate {
@@ -829,9 +829,9 @@ private struct SeasonDashboard: View {
                     .chartXAxis { AxisMarks(values: Array(stride(from: 1, through: points.count, by: max(1, (points.count + 5) / 6)))) }
                     .frame(height: 150)
             } else {
-                Text("Unesi ishod u detaljima meča za prikaz procenta pobeda.").font(.caption)
+                Text("Unesi ishod u detaljima meča za prikaz procenta pobeda.").font(.scoreNote)
             }
-            Text("Priznanja").font(.subheadline.bold())
+            Text("Priznanja").font(.scoreBody.bold())
             Chart(points) { point in
                 BarMark(x: .value("Redni broj", point.id), y: .value("Priznanja", point.totals.awards), width: .ratio(0.55))
                     .foregroundStyle(DartPalette.gold.gradient).cornerRadius(4)
@@ -840,7 +840,7 @@ private struct SeasonDashboard: View {
                 .chartXAxis { AxisMarks(values: Array(stride(from: 1, through: points.count, by: max(1, (points.count + 5) / 6)))) }
                 .chartYAxis { AxisMarks(values: .stride(by: Double(max(1, (points.map(\.totals.awards).max() ?? 0) / 4)))) }
                 .frame(height: 130)
-            Text("Brojevi na grafikonu odgovaraju redovima ispod.").font(.caption)
+            Text("Brojevi na grafikonu odgovaraju redovima ispod.").font(.scoreNote)
         }.padding().background(.black.opacity(0.8), in: RoundedRectangle(cornerRadius: 18))
     }
 }

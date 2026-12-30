@@ -11,6 +11,13 @@ private extension View {
 struct ModePicker: View {
     @Binding var selection: MatchMode?
     var body: some View {
+        #if os(macOS)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), spacing: 8) {
+            tab(nil)
+            ForEach(MatchMode.allCases) { mode in tab(mode) }
+        }.padding(.vertical, 10)
+        .accessibilityLabel("Režim igre")
+        #else
         HStack(spacing: 8) {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -43,6 +50,7 @@ struct ModePicker: View {
             .accessibilityLabel("Izaberi režim")
         }
         .accessibilityLabel("Režim igre")
+        #endif
     }
 
     private func tab(_ mode: MatchMode?) -> some View {
@@ -51,8 +59,13 @@ struct ModePicker: View {
             selection = mode
         } label: {
             Label(mode?.title ?? "X01", systemImage: mode?.icon ?? "scope")
-                .font(.subheadline.bold())
+                .font(.scoreBody.bold())
+                #if os(macOS)
+                .lineLimit(1).minimumScaleFactor(0.68)
+                .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: 46)
+                #else
                 .padding(.horizontal, 14).frame(minHeight: 44)
+                #endif
                 .foregroundStyle(chosen ? Color.white : Color.primary)
                 .background(chosen ? DartPalette.darkGreen : Color.primary.opacity(0.08), in: Capsule())
                 .contentShape(Capsule())
@@ -84,7 +97,7 @@ struct ModeHistory: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
                     ForEach(results) { result in ModeResultCard(result: result) }
-                }.padding().frame(maxWidth: 920).frame(maxWidth: .infinity)
+                }.padding().frame(maxWidth: desktopSize(920, mac: 1120)).frame(maxWidth: .infinity)
             }
         }
     }
@@ -95,10 +108,10 @@ private struct ModeResultCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label(result.mode.title, systemImage: result.mode.icon).font(.headline)
+                Label(result.mode.title, systemImage: result.mode.icon).font(.scoreHeading)
                 Spacer()
                 Text(result.date.formatted(date: .abbreviated, time: .shortened))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.scoreNote).foregroundStyle(.secondary)
             }
             ForEach(result.players) { player in
                 HStack {
@@ -108,9 +121,9 @@ private struct ModeResultCard: View {
                             .accessibilityLabel(result.mode == .checkout ? "Uspešan izlaz" : "Pobednik")
                     }
                     Text(verbatim: player.name).fontWeight(player.won ? .bold : .regular)
-                    if player.profileID == nil { Text("Gost").font(.caption).foregroundStyle(.secondary) }
+                    if player.profileID == nil { Text("Gost").font(.scoreNote).foregroundStyle(.secondary) }
                     Spacer()
-                    value(player).font(.headline).monospacedDigit()
+                    value(player).font(.scoreHeading).monospacedDigit()
                 }
             }
         }.resultsPanel()
@@ -152,7 +165,7 @@ struct ModeDashboard: View {
                 }.pickerStyle(.segmented).frame(maxWidth: 370)
                 stats(summary)
                 if mode == .cricket {
-                    Text("MPR je broj važećih oznaka na tri strelice.").font(.caption).foregroundStyle(.secondary)
+                    Text("MPR je broj važećih oznaka na tri strelice.").font(.scoreNote).foregroundStyle(.secondary)
                 }
                 if summary.rows.count > 1 { progress(summary) }
                 if !summary.fields.isEmpty { TargetGrid(summary: summary, fields: summary.fields) }
@@ -161,11 +174,11 @@ struct ModeDashboard: View {
                         TargetGrid(summary: summary, fields: summary.aims, intended: true)
                     } else {
                         Text("Za preciznost po broju izaberi cilj pre bacanja u Cricketu.")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(.scoreBody).foregroundStyle(.secondary)
                     }
                 }
                 if mode.competitive { comparison(summary) }
-                Label("Nedavni rezultati", systemImage: "clock.arrow.circlepath").font(.headline)
+                Label("Nedavni rezultati", systemImage: "clock.arrow.circlepath").font(.scoreHeading)
                 ForEach(summary.matches.prefix(5)) { result in ModeResultCard(result: result) }
             }
         }
@@ -174,14 +187,18 @@ struct ModeDashboard: View {
 
     private func stats(_ summary: ModeSummary) -> some View {
         let metrics = summary.metrics
-        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 135), spacing: 10)], spacing: 10) {
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: desktopSize(135, mac: 190)), spacing: 10)], spacing: 10) {
             ForEach(metrics.indices, id: \.self) { i in
                 let item = metrics[i]
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(LocalizedStringKey(item.0)).font(.caption.bold()).foregroundStyle(.primary.opacity(0.78))
+                    Text(LocalizedStringKey(item.0)).font(.scoreNote.bold()).foregroundStyle(.primary.opacity(0.78))
                         .lineLimit(2, reservesSpace: true)
                     Text(verbatim: item.1)
+                        #if os(macOS)
+                        .font(.system(size: 31, weight: .heavy, design: .rounded))
+                        #else
                         .font(.system(.title2, design: .rounded, weight: .bold))
+                        #endif
                         .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                 }.resultsPanel().accessibilityElement(children: .combine)
             }
@@ -191,10 +208,10 @@ struct ModeDashboard: View {
     private func progress(_ summary: ModeSummary) -> some View {
         let points = summary.trend
         return VStack(alignment: .leading, spacing: 10) {
-            Label("Napredak", systemImage: "chart.xyaxis.line").font(.headline)
-            Text(LocalizedStringKey(summary.trendLabel)).font(.subheadline)
+            Label("Napredak", systemImage: "chart.xyaxis.line").font(.scoreHeading)
+            Text(LocalizedStringKey(summary.trendLabel)).font(.scoreBody)
             if mode == .checkout || mode == .duel {
-                Text("Pokretni prosek poslednjih 10 rezultata").font(.caption).foregroundStyle(.secondary)
+                Text("Pokretni prosek poslednjih 10 rezultata").font(.scoreNote).foregroundStyle(.secondary)
             }
             Chart(points) { point in
                 LineMark(x: .value("Redni broj", point.id), y: .value("Rezultat", point.value))
@@ -209,7 +226,7 @@ struct ModeDashboard: View {
                     Text(first.date, style: .date)
                     Spacer()
                     Text(last.date, style: .date)
-                }.font(.caption).foregroundStyle(.secondary)
+                }.font(.scoreNote).foregroundStyle(.secondary)
             }
         }.resultsPanel()
     }
@@ -221,7 +238,7 @@ struct ModeDashboard: View {
         if let other = rivals.first(where: { $0.id == rival }) ?? rivals.first {
             let pair = summary.headToHead(profile: profile.id, rival: other.id)
             VStack(alignment: .leading, spacing: 12) {
-                Label("Međusobni dueli", systemImage: "person.2.fill").font(.headline)
+                Label("Međusobni dueli", systemImage: "person.2.fill").font(.scoreHeading)
                 Picker("Protivnik", selection: Binding(get: { other.id }, set: { rival = $0 })) {
                     ForEach(rivals) { item in Text(item.name).tag(item.id) }
                 }.pickerStyle(.menu)
@@ -259,25 +276,25 @@ private struct TargetGrid: View {
             .min { (fields[$0]?.rate ?? 0) < (fields[$1]?.rate ?? 0) }
         VStack(alignment: .leading, spacing: 10) {
             Label(distribution ? "Pogoci po poljima" : "Preciznost po cilju", systemImage: "square.grid.3x3.fill")
-                .font(.headline)
+                .font(.scoreHeading)
             if distribution {
                 Text("Jača boja označava više pogodaka.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.scoreNote).foregroundStyle(.secondary)
             } else if intended {
-                Text("Samo strelice sa unapred izabranim ciljem.").font(.caption).foregroundStyle(.secondary)
+                Text("Samo strelice sa unapred izabranim ciljem.").font(.scoreNote).foregroundStyle(.secondary)
             } else if let weakest {
                 HStack { Text("Najniža preciznost"); Text(label(weakest)).bold() }
-                    .font(.subheadline)
+                    .font(.scoreBody)
             }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 6)], spacing: 6) {
                 ForEach(targets, id: \.self) { target in
                     let cell = fields[target] ?? TargetCount()
                     let intensity = distribution ? Double(cell.hits) / Double(maximum) : cell.rate
                     VStack(spacing: 3) {
-                        Text(label(target)).font(.headline)
+                        Text(label(target)).font(.scoreHeading)
                         Text(distribution ? String(cell.hits) : ModeSummary.rate(cell.hits, cell.attempts))
-                            .font(.subheadline.bold())
-                        if !distribution { Text(verbatim: "\(cell.hits)/\(cell.attempts)").font(.caption2) }
+                            .font(.scoreBody.bold())
+                        if !distribution { Text(verbatim: "\(cell.hits)/\(cell.attempts)").font(.scoreDetail) }
                     }
                     .monospacedDigit()
                     .frame(maxWidth: .infinity, minHeight: 70)
@@ -297,12 +314,12 @@ struct ModeCareer: View {
             .filter { !$0.rows.isEmpty }
         if !summaries.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                Label("Dostignuća", systemImage: "medal.fill").font(.headline).foregroundStyle(DartPalette.gold)
+                Label("Dostignuća", systemImage: "medal.fill").font(.scoreHeading).foregroundStyle(DartPalette.gold)
                 ForEach(summaries, id: \.mode) { summary in
                     HStack {
                         VStack(alignment: .leading) {
-                            Label(summary.mode.title, systemImage: summary.mode.icon).font(.headline)
-                            Text(LocalizedStringKey(summary.recordLabel)).font(.caption).foregroundStyle(.secondary)
+                            Label(summary.mode.title, systemImage: summary.mode.icon).font(.scoreHeading)
+                            Text(LocalizedStringKey(summary.recordLabel)).font(.scoreNote).foregroundStyle(.secondary)
                         }
                         Spacer()
                         Text(verbatim: summary.record).bold().monospacedDigit()

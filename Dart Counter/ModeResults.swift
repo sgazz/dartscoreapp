@@ -255,8 +255,8 @@ struct ModeNameField: View {
             } label: {
                 HStack(spacing: 4) {
                     Image(systemName: "person.crop.circle")
-                    Text(profileID == nil ? "Gost" : "Profil").font(.subheadline.bold())
-                    Image(systemName: "chevron.down").font(.caption2)
+                    Text(profileID == nil ? "Gost" : "Profil").font(.scoreBody.bold())
+                    Image(systemName: "chevron.down").font(.scoreDetail)
                 }
                 .frame(minHeight: 44)
             }

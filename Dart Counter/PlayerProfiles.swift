@@ -248,19 +248,23 @@ struct PlayerProfilesView: View {
                     Section {
                         ForEach(store.profiles) { profile in
                             HStack(spacing: 12) {
-                                ProfileAvatarView(profile: profile, size: 50)
+                                ProfileAvatarView(profile: profile, size: desktopSize(50, mac: 72))
                                 VStack(alignment: .leading, spacing: 3) {
-                                    HStack { Text(profile.name).font(.headline); PlayerLogo(data: profile.logoData, size: 36) }
+                                    HStack { Text(profile.name).font(.scoreHeading); PlayerLogo(data: profile.logoData, size: 36) }
                                     let summary = MatchHistoryStore.shared.statisticsSummary(for: profile)
                                     Text("\(summary.matches) mečeva")
-                                        .font(.caption).foregroundStyle(.secondary)
+                                        .font(.scoreNote).foregroundStyle(.secondary)
                                     HStack {
                                         Button("Uredi") { editorProfile = profile }
                                         Button("Statistika") { statisticsProfile = profile }
                                         Button("Podeli profil") { exportProfile = profile }
                                     }
+                                    #if os(macOS)
+                                    .buttonStyle(.bordered).controlSize(.large)
+                                    #else
                                     .buttonStyle(.borderless)
-                                    .font(.caption.bold())
+                                    #endif
+                                    .font(.scoreNote.bold())
                                     .tint(DartPalette.green)
                                 }
                                 Spacer()

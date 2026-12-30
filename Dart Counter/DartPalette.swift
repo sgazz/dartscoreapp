@@ -49,6 +49,13 @@ extension View {
 
     @ViewBuilder
     func sportsButton(prominent: Bool = false) -> some View {
+        #if os(macOS)
+        if prominent {
+            buttonStyle(MacActionStyle())
+        } else {
+            buttonStyle(.bordered).controlSize(.large).font(.scoreBody)
+        }
+        #else
         if #available(iOS 26, macOS 26, visionOS 26, *) {
             if prominent { buttonStyle(.glassProminent) }
             else { buttonStyle(.glass).tint(.primary) }
@@ -57,6 +64,7 @@ extension View {
         } else {
             buttonStyle(.bordered).tint(.primary)
         }
+        #endif
     }
 
     func sportsScreen() -> some View {
@@ -69,4 +77,27 @@ extension View {
             .monospacedDigit()
             .contentTransition(.numericText())
     }
+}
+
+// Keep platform text styles on mobile and use distance-readable labels on Mac.
+extension Font {
+    #if os(macOS)
+    static var scoreNote: Font { .system(size: 15) }
+    static var scoreDetail: Font { .system(size: 14) }
+    static var scoreBody: Font { .system(size: 17) }
+    static var scoreHeading: Font { .system(size: 20, weight: .semibold, design: .rounded) }
+    #else
+    static var scoreNote: Font { .caption }
+    static var scoreDetail: Font { .caption2 }
+    static var scoreBody: Font { .subheadline }
+    static var scoreHeading: Font { .headline }
+    #endif
+}
+
+func desktopSize(_ standard: CGFloat, mac: CGFloat) -> CGFloat {
+    #if os(macOS)
+    mac
+    #else
+    standard
+    #endif
 }

@@ -142,15 +142,15 @@ struct CareerCSVView: View {
                 Text(player.name).font(.title2.bold())
                 Text("Koristi UTF-8 i zarez ili tačku sa zarezom. Obavezne kolone su date (YYYY-MM-DD) i title. Zameni primer svojim rezultatima.")
                 Text("Ponovi podatke nastupa za svaki meč. Ishodi: win, loss, draw, walkover. Priznanja: trophy, gold, silver, bronze, other. Više priznanja razdvoji znakom |.")
-                    .font(.subheadline)
+                    .font(.scoreBody)
                 Button("Sačuvaj CSV šablon") { exporting = true }
                 Button("Izaberi CSV datoteku") { importing = true }.disabled(loading)
                 if loading { ProgressView() }
                 if let errorRow { Text("Proveri CSV zapis broj \(errorRow). Ništa nije uvezeno.").foregroundStyle(DartPalette.cream) }
                 if imported > 0 { Text("Uvezeno nastupa: \(imported)") }
                 if !rows.isEmpty {
-                    Text("Novi nastupi: \(additions.count) · Preskočeno: \(rows.count - additions.count)").font(.headline)
-                    Text("Nastupi se uvoze kao završeni. Postojeći nastupi sa istim datumom, nazivom, mestom, disciplinom i kategorijom se preskaču.").font(.caption)
+                    Text("Novi nastupi: \(additions.count) · Preskočeno: \(rows.count - additions.count)").font(.scoreHeading)
+                    Text("Nastupi se uvoze kao završeni. Postojeći nastupi sa istim datumom, nazivom, mestom, disciplinom i kategorijom se preskaču.").font(.scoreNote)
                     ForEach(additions) { entry in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(entry.title).bold()
@@ -173,7 +173,7 @@ struct CareerCSVView: View {
                     }
                 }
             }.buttonStyle(.bordered).padding().background(.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 18))
-                .frame(maxWidth: 620).padding()
+                .frame(maxWidth: desktopSize(620, mac: 940)).padding()
         }.background { CareerBackground() }
         .navigationTitle("Uvoz iz CSV datoteke")
         .fileExporter(isPresented: $exporting, document: CSVTemplate(), contentType: .commaSeparatedText, defaultFilename: "DartScore") {

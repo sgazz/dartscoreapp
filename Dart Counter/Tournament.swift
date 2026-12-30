@@ -300,13 +300,13 @@ private struct CupSetupView: View {
                     Spacer()
                     TextField("2–32", text: $countText)
                         .multilineTextAlignment(.trailing)
-                        .frame(width: 72)
+                        .frame(width: desktopSize(72, mac: 135))
                         .textFieldStyle(.roundedBorder)
                         .onChange(of: countText) { _, value in
                             countText = String(value.filter(\.isNumber).prefix(2))
                         }
                 }
-                if count == nil { Text("Upiši broj od 2 do 32.").font(.caption).foregroundStyle(DartPalette.red) }
+                if count == nil { Text("Upiši broj od 2 do 32.").font(.scoreNote).foregroundStyle(DartPalette.red) }
                 Picker("Igra", selection: $gameType) { ForEach(GameType.allCases) { Text($0.title).tag($0) } }
                 Toggle("Double out", isOn: $doubleOut)
                 Picker("Legovi", selection: $legsToWin) { ForEach(1...3, id: \.self) { Text("Prvi do \($0)").tag($0) } }
@@ -317,7 +317,7 @@ private struct CupSetupView: View {
                     ModeNameField(number: index + 1, name: $names[index], profileID: $profileIDs[index], used: Array(profileIDs.prefix(count ?? 0)))
                 }
                 if !profiles.profiles.isEmpty {
-                    Text("Izaberi profil za ličnu statistiku. Ručni unos je gost.").font(.caption).foregroundStyle(.secondary)
+                    Text("Izaberi profil za ličnu statistiku. Ručni unos je gost.").font(.scoreNote).foregroundStyle(.secondary)
                 }
             }
             Section {
