@@ -534,6 +534,66 @@ def live(mid: UUID, u=Depends(user), c=Depends(connection, scope="function")):
     return snapshot(match(c, mid, u))
 
 
+def revision_state(c, mid, revision, u):
+    current = match(c, mid, u)
+    require(current["state"].get("source") != "apple", 409)
+    require(1 <= revision <= current["revision"], 404)
+    if revision == current["revision"]:
+        return current["state"]
+    # Each event stores the complete state immediately before it was applied.
+    entry = sql(
+        c,
+        "SELECT before_state FROM events WHERE match=:m AND seq=:s",
+        m=mid,
+        s=revision + 1,
+    ).first()
+    require(entry and entry["before_state"], 404)
+    return entry["before_state"]
+
+
+@api.get("/matches/{mid}/revisions/{revision}")
+def replay(
+    mid: UUID, revision: int, u=Depends(user), c=Depends(connection, scope="function")
+):
+    state = revision_state(c, mid, revision, u)
+    return snapshot(dict(id=mid, revision=revision, state=state))
+
+
+class Branch(BaseModel):
+    id: UUID
+
+
+@api.post("/matches/{mid}/revisions/{revision}/branch")
+def branch(
+    mid: UUID,
+    revision: int,
+    body: Branch,
+    u=Depends(user),
+    c=Depends(connection, scope="function"),
+):
+    writer(u)
+    state = deepcopy(revision_state(c, mid, revision, u))
+    check(state["status"] in ("active", "paused"))
+    state.pop("head", None)
+    state.pop("previous", None)
+    parent = {"match": str(mid), "revision": revision}
+    state.update(source="branch", parent=parent, event="match.branched")
+    sql(
+        c,
+        """INSERT INTO matches(id,space,controller,revision,state)
+        VALUES(:i,:w,:s,1,CAST(:p AS jsonb)) ON CONFLICT (id) DO NOTHING""",
+        i=body.id,
+        w=u["space"],
+        s=u["id"],
+        p=json.dumps(state),
+    )
+    saved = match(c, body.id, u)
+    require(
+        saved["controller"] == u["id"] and saved["state"].get("parent") == parent, 409
+    )
+    return snapshot(saved)
+
+
 class Operation(BaseModel):
     op: UUID
     base: int

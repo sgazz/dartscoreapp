@@ -18,6 +18,7 @@ type Player = {
   co?: number;
 };
 type Game = {
+  source?: string;
   matchId: string;
   revision: number;
   game: number;
@@ -365,6 +366,290 @@ function Display() {
     </div>
   );
 }
+type Result = {
+  id: string;
+  updated_at: string;
+  winner: number;
+  players: (Player & { points: number; thrown: number })[];
+};
+type Device = { id: string; device: string; deadline: string };
+function AccountTools({
+  run,
+}: {
+  run: (fn: () => Promise<void>) => Promise<void>;
+}) {
+  const [results, setResults] = useState<Result[]>([]);
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [filter, setFilter] = useState("");
+  const refresh = async () => {
+    setResults(await request("statistics"));
+    setDevices(await request("devices"));
+    setLoaded(true);
+  };
+  const names = Array.from(
+    new Set(results.flatMap((r) => r.players.map((p) => p.name))),
+  ).sort();
+  const matches = results.filter((r) =>
+    r.players.some((p) => p.name === filter),
+  );
+  const totals = matches
+    .flatMap((r) => r.players)
+    .filter((p) => p.name === filter);
+  const darts = totals.reduce((sum, p) => sum + p.thrown, 0);
+  const points = totals.reduce((sum, p) => sum + p.points, 0);
+  const wins = matches.filter(
+    (r) => r.players[r.winner]?.name === filter,
+  ).length;
+  return (
+    <details className="account-tools">
+      <summary>Statistics &amp; sessions · Statistika i sesije</summary>
+      <button onClick={() => run(refresh)}>Refresh overview</button>
+      {loaded && (
+        <>
+          <h3>Completed web X01 · {results.length} / 100</h3>
+          <select
+            aria-label="Filter by player name"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          >
+            <option value="">All players</option>
+            {names.map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+          {filter && (
+            <p>
+              By name · {wins}/{matches.length} wins · AVG{" "}
+              {darts ? ((3 * points) / darts).toFixed(2) : "—"} ·{" "}
+              {totals.reduce((sum, p) => sum + (p.maxima ?? 0), 0)} × 180
+            </p>
+          )}
+          {(filter ? matches : results).map((r) => (
+            <details key={r.id}>
+              <summary>
+                {new Date(r.updated_at).toLocaleString()} · 🏆{" "}
+                {r.players[r.winner]?.name}
+              </summary>
+              {r.players.map((p, i) => (
+                <p key={i}>
+                  {p.name} · AVG {p.average?.toFixed(2) ?? "—"} · F9{" "}
+                  {p.f9?.toFixed(2) ?? "—"} · High {p.highest ?? "—"} ·{" "}
+                  {p.thrown} darts
+                </p>
+              ))}
+            </details>
+          ))}
+          <h3>Active sessions · {devices.length}</h3>
+          {devices.map((d) => (
+            <div key={d.id}>
+              Device {d.device.slice(0, 8)} ·{" "}
+              {new Date(d.deadline).toLocaleString()}
+              <button
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      "Revoke session and disconnect its TVs? This may sign you out.",
+                    )
+                  )
+                    run(async () => {
+                      await request("devices/" + d.id, undefined, "DELETE");
+                      await refresh();
+                    });
+                }}
+              >
+                Revoke · {d.id.slice(0, 8)}
+              </button>
+            </div>
+          ))}
+        </>
+      )}
+    </details>
+  );
+}
+
+type Profile = {
+  id: string;
+  revision: number;
+  payload: { name: string; [field: string]: unknown };
+};
+
+function ProfileEditor({
+  profiles,
+  run,
+}: {
+  profiles: Profile[];
+  run: (fn: () => Promise<void>) => Promise<void>;
+}) {
+  const [draft, setDraft] = useState<Profile>();
+  const [name, setName] = useState("");
+  const [operation, setOperation] = useState("");
+  const current = profiles.find((p) => p.id === draft?.id);
+  const changed =
+    draft && draft.revision > 0 && current?.revision !== draft.revision;
+  function edit(row?: Profile) {
+    setOperation(uuid());
+    setName(row?.payload.name ?? "");
+    setDraft(row);
+  }
+  function submit(remove: boolean) {
+    if (!draft || changed) return;
+    if (
+      remove &&
+      !window.confirm("Delete this MiniHub profile? / Obrisati MiniHub profil?")
+    )
+      return;
+    const payload = remove ? null : { ...draft.payload, name: name.trim() };
+    run(async () => {
+      await request("sync", [
+        {
+          kind: "profiles",
+          id: draft.id,
+          base: draft.revision,
+          op: remove ? uuid() : operation,
+          payload,
+        },
+      ]);
+      edit();
+    });
+  }
+  return (
+    <details>
+      <summary>Manage profiles · Uredi profile</summary>
+      {!draft ? (
+        <>
+          <button
+            onClick={() => {
+              const id = uuid();
+              edit({
+                id,
+                revision: 0,
+                payload: {
+                  id,
+                  name: "",
+                  colorIndex: 0,
+                  createdAt: Date.now() / 1000 - 978307200,
+                },
+              });
+            }}
+          >
+            New profile
+          </button>
+          {profiles.map((p) => (
+            <button key={p.id} onClick={() => edit(p)}>
+              Edit · {p.payload.name}
+            </button>
+          ))}
+        </>
+      ) : (
+        <>
+          <input
+            aria-label="Profile name"
+            maxLength={80}
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setOperation(uuid());
+            }}
+          />
+          {changed ? (
+            <div role="alert">
+              Conflict · Konflikt — MiniHub:{" "}
+              {current?.payload.name ?? "Deleted / Obrisano"}
+              {current && (
+                <button
+                  onClick={() => {
+                    setDraft(current);
+                    setOperation(uuid());
+                  }}
+                >
+                  Review my edit on latest version
+                </button>
+              )}
+              <button onClick={() => edit()}>Keep server version</button>
+            </div>
+          ) : (
+            <>
+              <button disabled={!name.trim()} onClick={() => submit(false)}>
+                Save profile
+              </button>
+              {draft.revision > 0 && (
+                <button onClick={() => submit(true)}>Delete profile</button>
+              )}
+              <button onClick={() => edit()}>Cancel</button>
+            </>
+          )}
+        </>
+      )}
+    </details>
+  );
+}
+
+function Replay({
+  game,
+  run,
+  select,
+}: {
+  game: Game;
+  run: (fn: () => Promise<void>) => Promise<void>;
+  select: (game: Game) => void;
+}) {
+  const [revision, choose] = useState(1);
+  const [frame, show] = useState<Game>();
+  const [id, reset] = useState(uuid);
+  const path = "matches/" + game.matchId + "/revisions/" + revision;
+  if (game.source === "apple") return null;
+  return (
+    <details>
+      <summary>
+        Replay · Pregled {game.source === "branch" && " · Practice"}
+      </summary>
+      <label>
+        Revision {revision} / {game.revision}
+        <input
+          type="range"
+          min="1"
+          max={game.revision}
+          value={revision}
+          onChange={(e) => {
+            choose(Number(e.target.value));
+            show(undefined);
+            reset(uuid());
+          }}
+        />
+      </label>
+      <button onClick={() => run(async () => show(await request(path)))}>
+        View revision
+      </button>
+      {frame && (
+        <>
+          <p>
+            {frame.players.map((p) => p.name + " · " + p.score).join(" / ")} ·{" "}
+            {frame.darts.join(" ")} · {frame.checkout.join(" → ")}
+          </p>
+          {["active", "paused"].includes(frame.status) && (
+            <button
+              onClick={() => {
+                if (
+                  confirm(
+                    "Open a separate practice match? The original and TV pairing stay unchanged.",
+                  )
+                ) {
+                  run(async () =>
+                    select(await request(path + "/branch", { id })),
+                  );
+                }
+              }}
+            >
+              Practice from here
+            </button>
+          )}
+        </>
+      )}
+    </details>
+  );
+}
+
 function Controller() {
   const [games, list] = useState<Game[]>([]),
     [s, select] = useState<Game>(),
@@ -372,9 +657,7 @@ function Controller() {
     [login, ready] = useState(false),
     [busy, lock] = useState(false),
     [err, error] = useState(""),
-    [profiles, people] = useState<{ id: string; payload: { name: string } }[]>(
-      [],
-    ),
+    [profiles, people] = useState<Profile[]>([]),
     [game, format] = useState(501),
     [doubleOut, rules] = useState(true),
     [legs, length] = useState(2),
@@ -494,6 +777,8 @@ function Controller() {
                 Double out
               </label>
             </div>
+            <AccountTools run={run} />
+            <ProfileEditor profiles={profiles} run={run} />
             {profiles.length > 0 && (
               <details>
                 <summary>Profiles</summary>
@@ -532,6 +817,7 @@ function Controller() {
             </button>
             {s && (
               <>
+                <Replay key={s.matchId} game={s} run={run} select={select} />
                 <select
                   aria-label="Match"
                   value={s.matchId}

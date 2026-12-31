@@ -244,3 +244,97 @@ def test_validation_redaction(clients):
     c = clients[0]
     result = c.post("auth/login", json={"name": "hello", "password": "too-short"})
     assert result.status_code == 422 and "too-short" not in result.text
+
+
+def test_sync_pagination_and_device_conflict(clients):
+    a, b, stranger = clients
+    credentials = dict(name=str(uuid4()), password=str(uuid4()))
+    ok(a.post("auth/register", json=credentials))
+    ok(b.post("auth/login", json=credentials))
+    register(stranger)
+    batch = [
+        dict(
+            kind="profiles",
+            id=str(uuid4()),
+            base=0,
+            op=str(uuid4()),
+            payload={"name": f"Demo {n}"},
+        )
+        for n in range(105)
+    ]
+    assert ok(a.post("sync", json=batch))["watermark"] == 105
+    first = ok(b.get("sync?after=0"))
+    assert [row["seq"] for row in first] == list(range(1, 101))
+    change = dict(batch[0], op=str(uuid4()), base=1, payload={"name": "A"})
+    ok(a.post("sync", json=[change]))
+    stale = dict(change, op=str(uuid4()), payload={"name": "B"})
+    independent = dict(batch[1], op=str(uuid4()), base=1, payload=None)
+    failed = b.post("sync", json=[independent, stale])
+    assert failed.status_code == 409
+    assert failed.json()["detail"]["revision"] == 2
+    page = ok(b.get("sync?after=100"))
+    assert [row["seq"] for row in page] == list(range(101, 107))
+    assert page[-1]["payload"] == {"name": "A"}
+    assert ok(b.post("sync", json=[independent]))["watermark"] == 107
+    resolved = dict(stale, base=2, op=str(uuid4()))
+    for _ in range(2):
+        assert ok(b.post("sync", json=[resolved]))["watermark"] == 108
+    last = ok(a.get("sync?after=106"))
+    assert [row["payload"] for row in last] == [None, {"name": "B"}]
+    assert ok(stranger.get("sync?after=0")) == []
+
+
+def test_two_writers_same_revision(clients):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    a, b, _ = clients
+    credentials = dict(name=str(uuid4()), password=str(uuid4()))
+    ok(a.post("auth/register", json=credentials))
+    ok(b.post("auth/login", json=credentials))
+    key = str(uuid4())
+    gate = Barrier(2)
+
+    def write(client, name):
+        data = dict(
+            kind="profiles", id=key, base=0, op=str(uuid4()), payload={"name": name}
+        )
+        gate.wait(timeout=5)
+        return client.post("sync", json=[data]).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(write, [a, b], ["one", "two"])) == [200, 409]
+    rows = ok(a.get("sync"))
+    assert len(rows) == 1 and rows[0]["revision"] == 1
+
+
+def test_replay_and_branch_isolation(clients):
+    a, b, _ = clients
+    register(a)
+    register(b)
+    initial = ok(a.post("matches", json=dict(names=["A", "B"])))
+    path = "matches/" + initial["matchId"]
+
+    def move(path, base, kind, value=0):
+        return a.post(
+            path + "/events",
+            json=dict(op=str(uuid4()), base=base, action=dict(kind=kind, value=value)),
+        )
+
+    second = ok(move(path, 1, "visit", 180))
+    latest = ok(move(path, 2, "undo"))
+    revision = path + "/revisions/2"
+    assert ok(a.get(revision)) == second
+    assert b.get(revision).status_code == 404
+    assert a.get(path + "/revisions/4").status_code == 404
+    data = {"id": str(uuid4())}
+    assert b.post(revision + "/branch", json=data).status_code == 404
+    fork = ok(a.post(revision + "/branch", json=data))
+    assert ok(a.post(revision + "/branch", json=data)) == fork
+    assert fork["players"] == second["players"] and fork["revision"] == 1
+    assert fork["source"] == "branch" and "head" not in fork
+    child = "matches/" + data["id"]
+    assert move(child, 1, "undo").status_code == 422
+    ok(move(child, 1, "visit", 100))
+    assert ok(a.get(path + "/live")) == latest
+    assert a.post(path + "/revisions/1/branch", json=data).status_code == 409
