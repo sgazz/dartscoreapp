@@ -1,0 +1,3 @@
+# Scoreboard verification
+
+Run npm test, node modes.mjs and node latency.mjs inside web-scoreboard with a disposable localhost instance. Screenshots go to ignored test-results. Tested 1280×720, 1366×768, 1920×1080, 2560×1440, 3840×2160 and 1024×768. Main X01 containers fit. Two browsers covered pairing and leg completion. Mode fixtures exercise Cricket, Shanghai, Killer, Highscore, Around, Bob’s 27, Checkout and Cup. Offline and reconnect checks used Playwright network emulation. See [measured timings](PERFORMANCE_REPORT.md). Long names, full localization, real devices, 32-player brackets, reduced motion and extended soak tests still require verification.
