@@ -37,3 +37,5 @@ The backup container encrypts a dump on startup and every 24 hours. The recovery
 The single API worker wakes displays after transactions. Do not scale workers without cross-process notifications. Caddy proxies the API and serves the compiled assets. Backups run in a separate service. See [Compose health ordering](https://docs.docker.com/compose/how-tos/startup-order/).
 
 The replay API and controller were deployed without schema changes. On the MiniHub host, offline/replay.n1Fb9arB retains previous.py and the previous web assets in previous/. Rebuild only the API and scoreboard if rolling back. The installed JavaScript asset index-1KzqH4qQ.js was compared byte-for-byte over trusted HTTPS. The older staged web source on the host is not the build input. Use the Git branch for subsequent builds.
+
+The statistics deployment retains the preceding API main module and web assets under offline/statistics.wk6bkEu4. Its new API module is backend/analytics.py. The served index-pOLiyEU2.js matched the tested file byte for byte. Anonymous statistics access returned HTTP 401. Schema dc002 remained in use. Only the API and web containers were recreated.

@@ -338,3 +338,129 @@ def test_replay_and_branch_isolation(clients):
     ok(move(child, 1, "visit", 100))
     assert ok(a.get(path + "/live")) == latest
     assert a.post(path + "/revisions/1/branch", json=data).status_code == 409
+
+
+def test_mode_statistics(clients):
+    from .analytics import MODES
+    from time import time
+
+    c, stranger, _ = clients
+    register(c)
+    register(stranger)
+    now = time() - 978307200
+    uid = str(uuid4())
+
+    def change(mode, **extras):
+        player = dict(
+            name="Demo",
+            profileID=uid,
+            won=True,
+            score=110,
+            darts=6,
+            hits=4,
+            marks=10,
+            doubles=2,
+            triples=1,
+            shanghai=True,
+            placement=1,
+            rounds=[90, 20],
+            eliminations=3,
+            average=90,
+            dartsThrown=6,
+            fields={"20": {"attempts": 6, "hits": 4}},
+        )
+        data = dict(mode=mode, date=now, players=[dict(player, **extras)])
+        if mode == "X01":
+            data.update(playedAt=now, winnerName="Demo")
+        return dict(
+            kind="matches" if mode == "X01" else "modeResults",
+            base=0,
+            id=str(uuid4()),
+            op=str(uuid4()),
+            payload=data,
+        )
+
+    batch = [change(mode) for mode in MODES]
+    batch.extend(
+        [
+            change("Cricket", marks=2, darts=3, hits=1),
+            change("X01", average=30, dartsThrown=3),
+        ]
+    )
+    old = change("Cricket")
+    old["payload"]["date"] -= 86400 * 10
+    batch.append(old)
+    abandoned = change("X01")
+    abandoned["payload"]["status"] = "abandoned"
+    batch.append(abandoned)
+    ok(c.post("sync", json=batch))
+    assert ok(stranger.get("statistics/modes")) == []
+    assert c.get("statistics/modes?days=-1").status_code == 422
+    report = {r["mode"]: r for r in ok(c.get("statistics/modes?days=7"))}
+    assert set(report) == set(MODES)
+    assert report["X01"]["metrics"]["3 dart AVG"] == 70
+    assert report["Cricket"]["metrics"]["MPR"] == 4
+    assert report["Cricket"]["targets"][0]["attempts"] == 12
+    assert report["Highscore"]["metrics"]["Best round"] == 90
+    assert report["Shanghai"]["metrics"]["Shanghai finishes"] == 1
+    assert report["Killer"]["metrics"]["Eliminations"] == 3
+    assert report["Around the Clock"]["metrics"]["Fewest darts"] == 6
+    assert report["Bob’s 27"]["metrics"]["Doubles"] == 2
+    assert report["Checkout Practice"]["metrics"]["Highest finish"] == 110
+    assert report["Kup"]["metrics"]["Finals"] == 1
+    assert report["Kup duel"]["metrics"]["Lost duels"] == 0
+    ok(c.post("sync", json=[dict(batch[1], op=str(uuid4()), base=1, payload=None)]))
+    assert (
+        next(r for r in ok(c.get("statistics/modes?days=7")) if r["mode"] == "Cricket")[
+            "count"
+        ]
+        == 1
+    )
+
+
+def test_stat_trend_and_identity():
+    from .analytics import reports
+
+    ids = [str(uuid4()), str(uuid4())]
+    data = [
+        (
+            "modeResults",
+            {
+                "mode": "Highscore",
+                "players": [
+                    dict(name="Same", profileID=i, score=n, won=True) for i in ids
+                ],
+            },
+            n,
+        )
+        for n in reversed(range(12))
+    ]
+    rows = reports(data)
+    assert len(rows) == 2
+    assert rows[0]["history"] == list(range(12))
+    assert rows[0]["metrics"]["Last 5 − prior 5"] == 5
+
+
+def test_three_digit_checkout_targets():
+    from .analytics import reports
+
+    rows = reports(
+        [
+            (
+                "modeResults",
+                {
+                    "mode": "Checkout Practice",
+                    "players": [
+                        dict(
+                            name="Demo",
+                            score=170,
+                            won=True,
+                            fields={"170": {"attempts": 1, "hits": 1}},
+                        )
+                    ],
+                },
+                1,
+            )
+        ]
+    )
+    assert rows[0]["targets"] == [dict(target="170", attempts=1, hits=1)]

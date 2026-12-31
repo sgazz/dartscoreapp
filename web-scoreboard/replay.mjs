@@ -11,13 +11,16 @@ try {
   await p.locator("#register").click();
   await p.getByText("+ 501").click();
   const selected = p.getByLabel("Match", { exact: true });
+  await selected.locator("option").first().waitFor({ state: "attached" });
   const id = await selected.inputValue();
+  assert.match(id, /^[0-9a-f-]{36}$/);
   await p.getByText("20", { exact: true }).click();
   await p.getByText("Replay", { exact: false }).click();
   await p.getByText("View revision").click();
   p.once("dialog", (d) => d.accept());
   await p.getByText("Practice from here").click();
   await p.getByText("Replay · Pregled · Practice", { exact: false }).waitFor();
+  await selected.locator("option").nth(1).waitFor({ state: "attached" });
   assert.notEqual(await selected.inputValue(), id);
   const original = await p.evaluate(
     async (id) => (await fetch("/api/v1/matches/" + id + "/live")).json(),

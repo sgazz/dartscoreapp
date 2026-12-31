@@ -13,7 +13,20 @@ export type Snapshot = {
   checkout: string[];
   status: string;
 };
+export type ModeStats = {
+  mode: string;
+  player: string;
+  name: string;
+  count: number;
+  metrics: Record<string, number>;
+  trend: string;
+  history: number[];
+  targets: { target: string; hits: number; attempts: number }[];
+};
 export class MiniHub {
+  statistics(days: 0 | 7 | 30 | 90 | 365 = 0) {
+    return this.request<ModeStats[]>("statistics/modes?days=" + days);
+  }
   private async request<T>(path: string, body?: unknown): Promise<T> {
     const response = await fetch("/api/v1/" + path, {
       credentials: "same-origin",

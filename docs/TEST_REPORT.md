@@ -22,3 +22,9 @@ Linux container regression against the isolated dartcheck database passed all 11
 - Two Chromium contexts completed create, rename, conflict, explicit rebase and delete. A separate replay test with a fresh local API confirmed the original still held 481 points after the practice fork. The scoreboard regression covered six viewports, checkout, pairing and revocation. Eight additional mode fixtures rendered.
 - Maven compiled the Retrofit contract and passed three JVM tests on JDK 21. No Android runtime or physical TV was exercised.
 - Live checks used only health, static assets and an unauthenticated replay request which returned 401. No production account or match was created for these tests.
+
+## Background refresh and statistics
+
+The unsigned macOS build passed. Swift Testing ran 51 tests in nine suites on the iPad simulator. Tests checked the packaged background mode and identifier, consent isolation across account and server changes, report decoding and the completion callback for all nine modes. Synthetic merges, duplicate submissions and store reloads did not trigger extra callbacks. OS wake timing, locked-device renewal and signed physical device operation are unverified.
+
+A fresh PostgreSQL test database passed 17 backend tests with the existing Starlette warning. Fixtures covered ten categories, profile identity, weighted metrics, trends, periods, tombstones, abandoned games, checkout target 170 and workspace isolation. Chromium passed mobile statistics, replay, checkout, pairing, revocation, six viewports and profile conflicts. The replay test waits for the loaded match options. The Kotlin suite passed four JVM tests and strict TypeScript checking passed. LAN checks used anonymous requests and asset comparison only.

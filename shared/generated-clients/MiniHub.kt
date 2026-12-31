@@ -14,7 +14,14 @@ import kotlinx.serialization.json.JsonObject
 @Serializable data class Command(val op:String,val base:Long,val action:Move)
 @Serializable data class Change(val op:String,val id:String,val base:Long,val kind:String,val payload:JsonObject?)
 @Serializable data class Delta(val seq:Long,val id:String,val revision:Long,val kind:String,val payload:JsonObject?)
+@Serializable data class TargetStats(val target:String,val hits:Long,val attempts:Long)
+@Serializable data class ModeStats(
+    val mode:String, val player:String, val name:String, val count:Long,
+    val metrics:Map<String,Double>, val trend:String, val history:List<Double>,
+    val targets:List<TargetStats>
+)
 interface MiniHub {
+    @GET("statistics/modes") suspend fun statistics(@Query("days") days:Int=0):List<ModeStats>
     @POST("auth/login") suspend fun login(@Body credentials:Credentials):Tokens
     @POST("sessions/refresh") suspend fun refresh(@Header("X-Refresh") token:String):Tokens
     @GET("matches/{id}/live") suspend fun live(@Path("id") id:String):Snapshot

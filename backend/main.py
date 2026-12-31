@@ -272,6 +272,49 @@ def statistics(u=Depends(user), c=Depends(connection, scope="function")):
     ).all()
 
 
+@api.get("/statistics/modes")
+def mode_statistics(
+    days: int = 0, u=Depends(user), c=Depends(connection, scope="function")
+):
+    from .analytics import reports, number
+    from time import time
+
+    check(days in (0, 7, 30, 90, 365))
+    cutoff = time() - days * 86400 if days else None
+    rows = sql(
+        c,
+        """
+        WITH latest AS (
+          SELECT DISTINCT ON (kind,id) kind,id,payload
+          FROM changes WHERE space=:w AND kind IN ('matches','modeResults')
+          ORDER BY kind,id,revision DESC
+        )
+        SELECT kind,payload,NULL::double precision AS stamp,id FROM latest WHERE payload!='null'::jsonb
+        UNION ALL
+        SELECT 'web',state,EXTRACT(EPOCH FROM updated_at)::double precision,id
+        FROM matches WHERE space=:w AND state->>'status'='completed' AND NOT (state ? 'source')
+        ORDER BY id
+        """,
+        w=u["space"],
+    )
+
+    def records():
+        for row in rows:
+            data = row["payload"]
+            if not isinstance(data, dict):
+                continue
+            stamp = row["stamp"]
+            if stamp is None:
+                value = data.get("playedAt", data.get("date"))
+                if not number(value):
+                    continue
+                stamp = value + 978307200
+            if cutoff is None or stamp >= cutoff:
+                yield row["kind"], data, stamp
+
+    return reports(records())
+
+
 class PasswordChange(BaseModel):
     current: str = Field(max_length=256)
     replacement: str = Field(min_length=12, max_length=256)

@@ -373,6 +373,131 @@ type Result = {
   players: (Player & { points: number; thrown: number })[];
 };
 type Device = { id: string; device: string; deadline: string };
+type Report = {
+  mode: string;
+  player: string;
+  name: string;
+  count: number;
+  metrics: Record<string, number>;
+  trend: string;
+  history: number[];
+  targets: { target: string; hits: number; attempts: number }[];
+};
+function AdvancedStats({
+  run,
+}: {
+  run: (fn: () => Promise<void>) => Promise<void>;
+}) {
+  const [rows, set] = useState<Report[]>([]);
+  const [days, period] = useState(0);
+  const [selection, choose] = useState("");
+  const [loaded, ready] = useState(false);
+  const key = (r: Report) => r.mode + "/" + r.player;
+  const row = rows.find((r) => key(r) === selection) ?? rows[0];
+  const values = row?.history ?? [];
+  const min = Math.min(...values),
+    range = Math.max(...values) - min;
+  const points = values.map((v, i) => [
+    8 + (i * 384) / Math.max(values.length - 1, 1),
+    range ? 92 - ((v - min) * 84) / range : 50,
+  ]);
+  return (
+    <details className="reports">
+      <summary>All modes · Napredna statistika</summary>
+      <select
+        aria-label="Statistics period"
+        value={days}
+        onChange={(e) => {
+          period(+e.target.value);
+          set([]);
+          ready(false);
+        }}
+      >
+        <option value={0}>All time</option>
+        {[7, 30, 90, 365].map((n) => (
+          <option key={n} value={n}>
+            {n} days
+          </option>
+        ))}
+      </select>
+      <button
+        onClick={() =>
+          run(async () => {
+            const data = await request("statistics/modes?days=" + days);
+            set(data);
+            ready(true);
+          })
+        }
+      >
+        Load statistics
+      </button>
+      {loaded && !row && <p>No completed matches in this period.</p>}
+      {row && (
+        <>
+          <select
+            aria-label="Mode and player"
+            value={key(row)}
+            onChange={(e) => choose(e.target.value)}
+          >
+            {rows.map((r) => (
+              <option key={key(r)} value={key(r)}>
+                {r.mode} · {r.name} ·{" "}
+                {r.player.startsWith("name/")
+                  ? "by name"
+                  : r.player.slice(0, 6)}
+              </option>
+            ))}
+          </select>
+          <h3>
+            {row.mode} · {row.name} · {row.count}
+          </h3>
+          <dl>
+            {Object.entries(row.metrics).map(([k, v]) => (
+              <div key={k}>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          </dl>
+          {values.length > 0 && (
+            <figure>
+              <figcaption>
+                {row.trend} · last {values.length}
+              </figcaption>
+              <svg
+                viewBox="0 0 400 100"
+                role="img"
+                aria-label={row.trend + " " + values.join(", ")}
+              >
+                <polyline
+                  points={points.map((p) => p.join(",")).join(" ")}
+                  fill="none"
+                  stroke="#3adeaa"
+                  strokeWidth="2"
+                />
+                {points.map(([x, y], i) => (
+                  <circle key={i} cx={x} cy={y} r="3.5" fill="#fff">
+                    <title>{values[i]}</title>
+                  </circle>
+                ))}
+              </svg>
+            </figure>
+          )}
+          {row.targets.map((t) => (
+            <label key={t.target}>
+              {t.target === "25" && row.mode !== "Checkout Practice"
+                ? "Bull"
+                : t.target}{" "}
+              · {t.hits}/{t.attempts}{" "}
+              <progress value={t.hits} max={t.attempts} />
+            </label>
+          ))}
+        </>
+      )}
+    </details>
+  );
+}
+
 function AccountTools({
   run,
 }: {
@@ -777,6 +902,7 @@ function Controller() {
                 Double out
               </label>
             </div>
+            <AdvancedStats run={run} />
             <AccountTools run={run} />
             <ProfileEditor profiles={profiles} run={run} />
             {profiles.length > 0 && (

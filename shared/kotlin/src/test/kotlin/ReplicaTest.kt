@@ -32,6 +32,15 @@ class ReplicaTest {
         assertTrue(restored.accept(listOf(row(2,null))).edits.isEmpty())
     }
 
+    @Test fun statisticsContract() {
+        val text = """{"mode":"Cricket","player":"name/demo","name":"demo","count":1,
+            "metrics":{"MPR":3.5},"trend":"mpr","history":[3.5],
+            "targets":[{"target":"20","hits":2,"attempts":3}]}"""
+        val value = Json.decodeFromString<ModeStats>(text)
+        assertEquals(3.5, value.metrics["MPR"])
+        assertEquals(3L,value.targets.single().attempts)
+    }
+
     @Test fun rejectGaps() {
         assertThrows(IllegalArgumentException::class.java) { Replica().accept(listOf(row(2,"B"))) }
     }

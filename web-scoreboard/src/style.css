@@ -339,3 +339,12 @@ button:disabled {
   padding: 0.16vh 0.6vw;
   border-radius: 0.5vh;
 }
+
+.reports select { max-width: 100%; }
+.reports dl { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:10px; }
+.reports dl div { padding:12px; background:#16242d; border-radius:10px; }
+.reports dt { color:#bfcfd6; font-size:0.9rem; }
+.reports dd { margin:4px 0 0; font-weight:700; font-size:1.45rem; }
+.reports figure { margin:1rem 0; max-width:620px; }
+.reports label { display:flex; justify-content:space-between; gap:1rem; margin:0.45rem 0; }
+.reports progress { accent-color:#3adeaa; width:55%; }
