@@ -23,7 +23,7 @@ struct Dart_CounterApp: App {
             #endif
         }
         .onChange(of: phase, initial: true) { _, value in
-            if value == .active { Task { await MiniHub.shared.resumeSync(background: false) } }
+            if value == .active { Task { await MiniHub.shared.activate() } }
             if value == .background { MiniHub.shared.enterBackground() }
         }
         #if os(iOS)

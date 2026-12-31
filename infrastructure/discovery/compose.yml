@@ -1,0 +1,11 @@
+name: dartcounter-discovery
+services:
+  bonjour:
+    build: .
+    network_mode: host
+    environment:
+      DART_LAN_IP: "192.168.2.2"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    restart: unless-stopped

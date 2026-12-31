@@ -260,7 +260,7 @@ private struct CricketGameView: View {
         .modeStats(ModeSnapshot(.cricket, store.tracker.players, scores: store.scores))
         .hubFrame(HubFrame(mode: "Cricket", names: store.names, scores: store.scores, active: store.active,
             winner: store.winner, darts: store.dartsInTurn,
-            marks: store.marks.map { fields in CricketStore.targets.map { fields[$0] ?? 0 } }, performance: store.tracker.players.map(TVPerformance.init)))
+            marks: store.marks.map { fields in CricketStore.targets.map { fields[$0] ?? 0 } }, performance: store.tracker.players.map { TVPerformance($0) }))
     }
 
     private func mark(_ count: Int) -> String { ["—", "/", "×", "⊗"][min(3, count)] }
@@ -674,7 +674,7 @@ private struct HighscoreGame: View {
         .modeStats(ModeSnapshot(.highscore, store.tracker.players, scores: store.scores))
         .hubFrame(HubFrame(mode: "Highscore", names: store.names, scores: store.scores, active: store.active,
             winner: store.finished ? store.scores.indices.max(by: { store.scores[$0] < store.scores[$1] }) : nil,
-            target: store.round, total: store.rounds, value: Int(store.value), performance: store.tracker.players.map(TVPerformance.init)))
+            target: store.round, total: store.rounds, value: Int(store.value), performance: store.tracker.players.map { TVPerformance($0) }))
     }
 }
 
@@ -760,7 +760,7 @@ private struct ShanghaiGame: View {
         .alert("Pobednik: \(store.winnerIndex.map { store.names[$0] } ?? "")", isPresented: Binding(get: { store.winnerIndex != nil }, set: { _ in })) { Button("Nova igra", action: reset) }
         .modeStats(ModeSnapshot(.shanghai, store.tracker.players, scores: store.scores))
         .hubFrame(HubFrame(mode: "Shanghai", names: store.names, scores: store.scores, active: store.active,
-            winner: store.winnerIndex, target: store.target, darts: store.darts, marks: [store.hits.sorted()], performance: store.tracker.players.map(TVPerformance.init)))
+            winner: store.winnerIndex, target: store.target, darts: store.darts, marks: [store.hits.sorted()], performance: store.tracker.players.map { TVPerformance($0) }))
     }
 }
 
@@ -864,7 +864,7 @@ private struct KillerGame: View {
         .alert("Pobednik: \(store.winnerIndex.map { store.names[$0] } ?? "")", isPresented: Binding(get: { store.winnerIndex != nil }, set: { _ in })) { Button("Nova igra", action: reset) }
         .modeStats(ModeSnapshot(.killer, store.tracker.players, scores: store.lives))
         .hubFrame(HubFrame(mode: "Killer", names: store.names, scores: store.lives, active: store.active,
-            winner: store.winnerIndex, darts: store.darts, marks: zip(store.numbers, store.marks).map { [$0.0, $0.1] }, performance: store.tracker.players.map(TVPerformance.init)))
+            winner: store.winnerIndex, darts: store.darts, marks: zip(store.numbers, store.marks).map { [$0.0, $0.1] }, performance: store.tracker.players.map { TVPerformance($0) }))
     }
 }
 

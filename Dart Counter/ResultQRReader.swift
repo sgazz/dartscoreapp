@@ -105,9 +105,10 @@ struct ResultQRReader: View {
 }
 
 #if os(iOS)
-private struct CameraQR: UIViewControllerRepresentable {
+struct CameraQR: UIViewControllerRepresentable {
+    var automatic = false
     let accept: (String) -> Void
-    func makeCoordinator() -> Coordinator { Coordinator(accept) }
+    func makeCoordinator() -> Coordinator { Coordinator(accept, automatic: automatic) }
     func makeUIViewController(context: Context) -> DataScannerViewController {
         let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])])
         scanner.delegate = context.coordinator
@@ -121,7 +122,20 @@ private struct CameraQR: UIViewControllerRepresentable {
     }
     final class Coordinator: NSObject, DataScannerViewControllerDelegate {
         let accept: (String) -> Void
-        init(_ accept: @escaping (String) -> Void) { self.accept = accept }
+        let automatic: Bool
+        init(_ accept: @escaping (String) -> Void, automatic: Bool) {
+            self.accept = accept
+            self.automatic = automatic
+        }
+        func dataScanner(_ scanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]) {
+            guard automatic else { return }
+            for item in addedItems {
+                if case .barcode(let barcode) = item, let raw = barcode.payloadStringValue {
+                    accept(raw)
+                    return
+                }
+            }
+        }
         func dataScanner(_ scanner: DataScannerViewController, didTapOn item: RecognizedItem) {
             if case .barcode(let barcode) = item, let payload = barcode.payloadStringValue { accept(payload) }
         }

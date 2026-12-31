@@ -711,7 +711,7 @@ struct StatisticsDashboardView: View {
             Text("\(stats.matches) mečeva · \(stats.wins) pobeda").foregroundStyle(.secondary)
             HStack(spacing: 28) {
                 Label("AVG \(stats.average, specifier: "%.1f")", systemImage: "scope")
-                Label("Checkout \(stats.checkout, specifier: "%.1f")%", systemImage: "checkmark.circle")
+                Label("Checkout \(stats.checkout / 100, format: .percent.precision(.fractionLength(1)))", systemImage: "checkmark.circle")
             }
             .font(.system(size: 24, weight: .bold, design: .rounded))
             .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
@@ -719,7 +719,7 @@ struct StatisticsDashboardView: View {
         #else
         return card(profile.name) {
             Text("\(stats.matches) mečeva · \(stats.wins) pobeda")
-            Text("AVG \(stats.average, specifier: "%.1f") · Checkout \(stats.checkout, specifier: "%.1f")%")
+            Text("AVG \(stats.average, specifier: "%.1f") · Checkout \(stats.checkout / 100, format: .percent.precision(.fractionLength(1)))")
         }
         #endif
     }

@@ -7,13 +7,6 @@ import BackgroundTasks
 #endif
 import CryptoKit
 
-private final class HubRedirectPolicy: NSObject, URLSessionTaskDelegate {
-    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                    newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-        completionHandler(nil)
-    }
-}
-
 // Separate credentials by server and account. Never copy secrets to iCloud.
 private enum HubSecret {
     static func key(_ account: String) -> [String: Any] {
@@ -61,6 +54,95 @@ final class MiniHub: ObservableObject {
     @Published var tvAnimation = true
     @Published var mode = "checkout"
     @Published var language = Locale.current.language.languageCode?.identifier == "sr" ? "sr" : "en"
+    @Published private(set) var searching = false
+    @Published private(set) var reachable = false
+    private let discovery = HubDiscovery()
+    private var nextSearch: Task<Void, Never>?
+    private var canRestore: Bool {
+        let defaults = UserDefaults.standard
+        return !server.isEmpty && !name.isEmpty &&
+            defaults.string(forKey: "hub.server") == server && defaults.string(forKey: "hub.name") == name &&
+            !defaults.bool(forKey: "hub.signedOut." + credential) && HubSecret.read(credential) != nil
+    }
+    var connectionLabel: String {
+        if searching { return "Tražim MiniHub…" }
+        if connected && reachable { return "MiniHub ✓" }
+        if reachable { return "Prijava" }
+        return "Offline"
+    }
+
+    func discover() {
+        guard !connected, !busy, !searching else { return }
+        nextSearch?.cancel()
+        searching = true
+        let original = server
+        discovery.search { [weak self] candidate in
+            guard let self else { return }
+            self.searching = false
+            guard !self.busy, !self.connected, self.server == original else { return }
+            guard let candidate else {
+                self.status = "MiniHub nije pronađen. Proveri lokalnu mrežu ili unesi adresu ručno."
+                if self.server.isEmpty && self.foreground {
+                    self.nextSearch = Task { [weak self] in
+                        try? await Task.sleep(for: .seconds(60))
+                        guard !Task.isCancelled, let self, self.foreground, self.server.isEmpty else { return }
+                        self.discover()
+                    }
+                }
+                return
+            }
+            UserDefaults.standard.set(true, forKey: "hub.privateCA." + candidate)
+            self.server = candidate
+            self.reachable = true
+            self.status = "MiniHub pronađen"
+            if self.canRestore { Task { await self.activate() } }
+        }
+    }
+
+    func activate() async {
+        foreground = true
+        guard !busy else { return }
+        guard !server.isEmpty else { discover(); return }
+        let wasConnected = connected
+        if hasConsent {
+            await resumeSync(background: false)
+        }
+        if !connected && !hasConsent && canRestore {
+            busy = true
+            defer { busy = false }
+            do {
+                try await login("", register: false, restoring: true)
+                reconnectDelay = 20
+                status = outcome
+            } catch { status = error.localizedDescription }
+        }
+        if wasConnected && connected && !busy && sender == nil {
+            busy = true
+            defer { busy = false }
+            do { try await reloadDisplays(); reconnectDelay = 20 }
+            catch { status = error.localizedDescription }
+        }
+    }
+
+
+    func checkWhileVisible() async {
+        guard foreground, connected, !busy, sender == nil else { return }
+        do { try await test() }
+        catch { if !Task.isCancelled { status = error.localizedDescription } }
+    }
+
+    func scan(_ raw: String, game: GameStore?, failure: @escaping @MainActor () -> Void) {
+        guard !busy, connected, HubLAN.code(raw, server: server) != nil else {
+            status = busy ? "Pokušaj ponovo." : "Proveri da li je QR kod sa ovog MiniHub servera."
+            failure()
+            return
+        }
+        perform {
+            do { try await self.pair(raw, game: game) }
+            catch { failure(); throw error }
+        }
+    }
+
     private var credential: String { server + "|" + name }
     private var sessionID = ""
     private var access = ""
@@ -69,6 +151,7 @@ final class MiniHub: ObservableObject {
     private var pending: Data?
     private var sender: Task<Void, Never>?
     private let session = URLSession(configuration: .ephemeral, delegate: HubRedirectPolicy(), delegateQueue: nil)
+    private let pinnedSession = URLSession(configuration: .ephemeral, delegate: HubRedirectPolicy(localOnly: true), delegateQueue: nil)
     private var refreshing: Task<Void, Error>?
 
     @Published private(set) var replica = HubReplica()
@@ -279,6 +362,9 @@ final class MiniHub: ObservableObject {
     func enterBackground() {
         #if os(iOS)
         foreground = false
+        nextSearch?.cancel()
+        discovery.stop()
+        searching = false
         reconnect?.cancel()
         reconnect = nil
         syncTask?.cancel()
@@ -288,19 +374,20 @@ final class MiniHub: ObservableObject {
     }
 
     private func retryLater() {
-        guard foreground, hasConsent, reconnect == nil else { return }
+        guard foreground, (hasConsent || canRestore), reconnect == nil else { return }
         reconnect = Task {
             try? await Task.sleep(for: .seconds(reconnectDelay))
             guard !Task.isCancelled else { return }
             reconnect = nil
             reconnectDelay = min(reconnectDelay * 2, 300)
-            await resumeSync(background: false)
+            await activate()
         }
     }
 
     func resumeSync(background: Bool) async {
         if !background { foreground = true }
-        guard let consent = UserDefaults.standard.string(forKey: Self.optIn) else { return }
+        guard !UserDefaults.standard.bool(forKey: "hub.signedOut." + credential),
+              let consent = UserDefaults.standard.string(forKey: Self.optIn) else { return }
         if background { planRefresh() }
         guard !busy else {
             if !background { retryLater() }
@@ -366,8 +453,26 @@ final class MiniHub: ObservableObject {
         req.setValue("1", forHTTPHeaderField: "X-Native")
         if let refresh { req.setValue(refresh, forHTTPHeaderField: "X-Refresh") }
         if connected { req.setValue("Bearer " + access, forHTTPHeaderField: "Authorization") }
-        let (body, response) = try await session.data(for: req)
+        let body: Data
+        let response: URLResponse
+        do {
+            let client = UserDefaults.standard.bool(forKey: "hub.privateCA." + server) ? pinnedSession : session
+            (body, response) = try await client.data(for: req)
+            reachable = true
+        } catch {
+            if !Task.isCancelled { reachable = false; retryLater() }
+            throw error
+        }
         let code = (response as? HTTPURLResponse)?.statusCode
+        if code == 401 && path == "sessions/refresh" {
+            UserDefaults.standard.set(true, forKey: "hub.signedOut." + credential)
+            try? HubSecret.save(nil, for: credential)
+            connected = false
+            access = ""
+            displays = []
+            pending = nil
+            throw URLError(.userAuthenticationRequired)
+        }
         if code == 401, connected, retry {
             try await renew()
             return try await request(path, method, data, retry: false, query: query)
@@ -431,6 +536,7 @@ final class MiniHub: ObservableObject {
             let data = try JSONEncoder().encode(["name":name, "password":password])
             try accept(await request(register ? "auth/register" : "auth/login", "POST", data))
         }
+        UserDefaults.standard.removeObject(forKey: "hub.signedOut." + credential)
         UserDefaults.standard.set(server, forKey: "hub.server")
         UserDefaults.standard.set(name, forKey: "hub.name")
         if !sessionID.isEmpty { UserDefaults.standard.set(sessionID, forKey: "hub.session." + credential) }
@@ -450,6 +556,7 @@ final class MiniHub: ObservableObject {
     }
 
     func logout() async throws {
+        UserDefaults.standard.set(true, forKey: "hub.signedOut." + credential)
         schedule(false)
         replica = HubReplica()
         replicaFile = nil
@@ -467,8 +574,7 @@ final class MiniHub: ObservableObject {
     }
 
     func pair(_ input: String, game: GameStore?) async throws {
-        let code = URLComponents(string: input)?.fragment ?? input
-        guard code.count == 6, code.allSatisfy(\.isNumber) else { throw URLError(.badURL) }
+        guard connected, let code = HubLAN.code(input, server: server) else { throw URLError(.badURL) }
         let state: Data
         if let game { state = try encode(game) }
         else {
@@ -574,13 +680,42 @@ final class MiniHub: ObservableObject {
 struct HubButton: View {
     var game: GameStore?
     var iconOnly = false
+    @ObservedObject private var hub = MiniHub.shared
     @State private var opened = false
+    @State private var scanning = false
     var body: some View {
-        Button { opened = true } label: {
-            if iconOnly { Label("Poveži TV", systemImage: "tv").labelStyle(.iconOnly) }
-            else { Label("Poveži TV", systemImage: "tv") }
+        HStack(spacing: 14) {
+            Button { opened = true } label: {
+                if iconOnly { Label("Poveži TV", systemImage: "tv").labelStyle(.iconOnly) }
+                else {
+                    HStack(spacing: 6) {
+                        Circle().fill(hub.connected && hub.reachable ? Color.green : hub.searching ? Color.orange : Color.secondary)
+                            .frame(width: 9, height: 9)
+                        Text(hub.connectionLabel)
+                        if !hub.displays.isEmpty { Label(String(hub.displays.count), systemImage: "tv") }
+                    }.font(.subheadline.bold()).frame(minHeight: 44)
+                }
+            }
+            if !iconOnly {
+                Button { if hub.connected { scanning = true } else { opened = true } } label: {
+                    Label("Poveži TV", systemImage: "qrcode.viewfinder").font(.headline).frame(minHeight: 44)
+                }.disabled(hub.busy)
+            }
+        }
+        .task(id: hub.connected) {
+            guard !iconOnly, hub.connected else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(45)) } catch { return }
+                await hub.checkWhileVisible()
+            }
         }
         .sheet(isPresented: $opened) { HubSettings(game: game) }
+        .sheet(isPresented: $scanning) {
+            TVScanner { raw in
+                scanning = false
+                hub.scan(raw, game: game) { opened = true }
+            }
+        }
     }
 }
 
@@ -590,6 +725,7 @@ struct HubSettings: View {
     @Environment(\.dismiss) private var dismiss
     @State private var password = ""
     @State private var code = ""
+    @State private var scanner = false
     @State private var confirm = false
     @State private var askSharing = false
     @State private var importing = false
@@ -600,22 +736,44 @@ struct HubSettings: View {
         NavigationStack {
             Form {
                 Section("MiniHub") {
-                    TextField("https://…", text: $hub.server).disabled(hub.connected)
-                    Button("Proveri vezu") { hub.perform { try await hub.test() } }
+                    Text(hub.connectionLabel).bold()
+                    if !hub.connected {
+                        Button("Pronađi MiniHub") { hub.discover() }.disabled(hub.searching)
+                    }
+                    if !hub.server.isEmpty { Text(verbatim: hub.server).font(.caption) }
+                    DisclosureGroup("Napredna podešavanja") {
+                        TextField("https://…", text: $hub.server).disabled(hub.connected)
+                        Button("Proveri vezu") { hub.perform { try await hub.test() } }
+                    }
                     TextField("Korisničko ime", text: $hub.name).disabled(hub.connected)
                     if !hub.connected {
                         SecureField("Lozinka (12+)", text: $password)
                         if hub.hasConsent {
                             Button("Isključi pozadinsku sinhronizaciju") { hub.schedule(false) }
                         }
-                        Button("Prijava") { signIn(false) }
-                        Button("Registracija") { signIn(true) }
+                        Button("Prijava") { signIn(false) }.disabled(hub.server.isEmpty || hub.name.isEmpty)
+                        Button("Registracija") { signIn(true) }.disabled(hub.server.isEmpty || hub.name.isEmpty)
                     } else {
                         Button("Odjava") { hub.perform { try await hub.logout() } }
                     }
                     Text(hub.status).font(.callout)
                 }
                 if hub.connected {
+                    Section("Poveži TV") {
+                        if let tv = URL(string: hub.server)?.appendingPathComponent("darts", isDirectory: true) {
+                            Text("Na TV-u otvori \(tv.absoluteString) i skeniraj QR kod.").font(.callout)
+                            ShareLink(item: tv) { Label("Podeli TV adresu", systemImage: "square.and.arrow.up") }
+                            #if os(macOS)
+                            Link("Otvori TV semafor", destination: tv)
+                            #endif
+                        }
+                        Button("Skeniraj TV kod", systemImage: "qrcode.viewfinder") { scanner = true }
+                        DisclosureGroup("Ručni unos i fotografija") {
+                            TextField("TV kod", text: $code)
+                            ResultQRReader(source: $code)
+                            Button("Poveži TV") { hub.perform { try await hub.pair(code, game: game); code = "" } }
+                        }
+                    }
                     NavigationLink("MiniHub statistika") { HubStatistics(hub: hub) }
                     Section("Sinhronizacija") {
                         Text("Sinhronizuje samo MiniHub kopiju. Lokalni podaci i iCloud ostaju nepromenjeni.")
@@ -677,9 +835,6 @@ struct HubSettings: View {
                     }
                     Section("Poveži TV") {
                         Text("Upareni TV prikazuje naredne partije do prekida veze.")
-                        TextField("TV kod", text: $code)
-                        ResultQRReader(source: $code)
-                        Button("Poveži TV") { hub.perform { try await hub.pair(code, game: game); code = "" } }
                         Button("Osveži listu ekrana") { hub.perform { try await hub.reloadDisplays() } }
                         ForEach(hub.displays, id: \.self) { id in
                             Button("Prekini vezu · \(String(id.prefix(6)))") { hub.perform { try await hub.disconnect(id) } }
@@ -691,8 +846,8 @@ struct HubSettings: View {
                             Text("English").tag("en")
                             Text("Srpski").tag("sr")
                         }
-                        Stepper("Margina · \(hub.safeMargin)%", value: $hub.safeMargin, in: 0...8)
-                        Stepper("Veličina · \(hub.sizePercent)%", value: $hub.sizePercent, in: 75...110, step: 5)
+                        Stepper("Margina · \(Double(hub.safeMargin) / 100, format: .percent.precision(.fractionLength(0)))", value: $hub.safeMargin, in: 0...8)
+                        Stepper("Veličina · \(Double(hub.sizePercent) / 100, format: .percent.precision(.fractionLength(0)))", value: $hub.sizePercent, in: 75...110, step: 5)
                         Toggle("Grafički Checkout", isOn: $hub.showBoard).disabled(hub.mode != "checkout")
                         Toggle("Tekstualni Checkout", isOn: $hub.showRoute)
                         Toggle("Mapa pogodaka · X01", isOn: $hub.tvHeat)
@@ -706,6 +861,12 @@ struct HubSettings: View {
             }
             .formStyle(.grouped)
             .disabled(hub.busy)
+            .sheet(isPresented: $scanner) {
+                TVScanner { raw in
+                    scanner = false
+                    hub.scan(raw, game: game) {}
+                }
+            }
             .navigationTitle("MiniHub")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Gotovo") { dismiss() } } }
         }
@@ -721,9 +882,9 @@ struct HubSettings: View {
     }
 }
 
-struct TVPerformance: Encodable, Equatable {
+nonisolated struct TVPerformance: Encodable, Equatable {
     let darts, hits, marks, eliminations, best, count: Int
-    init(_ p: ModePlayer) {
+    nonisolated init(_ p: ModePlayer) {
         darts = p.darts
         hits = p.hits
         marks = p.marks

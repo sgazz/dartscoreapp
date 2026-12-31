@@ -121,7 +121,7 @@ private struct HubBreakdown: View {
                             VStack(spacing: 4) {
                                 Text(cell.target == "25" && report.mode != "Checkout Practice" ? "Bull" : cell.target)
                                     .font(.headline)
-                                Text("\(Int((rate * 100).rounded(.down)))%")
+                                Text(rate, format: .percent.precision(.fractionLength(0)).rounded(rule: .down))
                                     .font(.title3.bold())
                                 Text("\(cell.hits) / \(cell.attempts)").font(.caption)
                             }
