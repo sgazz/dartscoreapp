@@ -111,3 +111,57 @@ def test_bust():
     s["players"][0]["score"] = 20
     play(s, Move(kind="dart", value=19))
     assert s["active"] == 1 and s["players"][0]["score"] == 20
+
+
+def test_mirror(clients):
+    c, tv, other = clients
+    register(c)
+    register(other)
+    mid = str(uuid4())
+    data = dict(
+        game=501,
+        active=0,
+        legs=2,
+        sets=1,
+        doubleOut=True,
+        players=[
+            dict(
+                name="M",
+                score=170,
+                sets=0,
+                legs=0,
+                average=0,
+                f9=0,
+                co=0,
+                highest=0,
+                tons=0,
+                big=0,
+                maxima=0,
+            )
+        ],
+        darts=[],
+        total=0,
+        status="active",
+    )
+    ok(c.put("mirror/" + mid + "/1", json=data))
+    ok(c.post("displays/pair/" + mid, json=ok(tv.post("displays"))))
+    assert ok(tv.get("screen"))["state"]["checkout"] == ["T20", "T20", "Bull"]
+    data.update(darts=["T20"], total=60)
+    data["players"][0]["score"] = 110
+    ok(c.put("mirror/" + mid + "/3", json=data))
+    assert other.put("mirror/" + mid + "/4", json=data).status_code == 404
+    data["players"][0]["score"] = 10
+    ok(c.put("mirror/" + mid + "/2", json=data))
+    assert ok(tv.get("screen"))["state"]["checkout"] == ["T20", "Bull"]
+
+
+def test_native_refresh(clients):
+    c, *_ = clients
+    c.headers["X-Native"] = "1"
+    creds = register(c)
+    c.headers["X-Refresh"] = creds["refresh"]
+    new = ok(c.post("sessions/refresh"))
+    assert c.post("sessions/refresh").status_code == 401
+    c.headers["Authorization"] = "Bearer " + new["access"]
+    ok(c.delete("devices/" + creds["session"]))
+    assert c.get("profiles").status_code == 401

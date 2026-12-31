@@ -629,6 +629,63 @@
           }
         }
       }
+    },
+    "/api/v1/mirror/{mid}/{seq}": {
+      "put": {
+        "summary": "Mirror",
+        "operationId": "mirror_api_v1_mirror__mid___seq__put",
+        "parameters": [
+          {
+            "name": "mid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Mid"
+            }
+          },
+          {
+            "name": "seq",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Seq"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mirror"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -728,6 +785,99 @@
           "password"
         ],
         "title": "Login"
+      },
+      "Mirror": {
+        "properties": {
+          "game": {
+            "type": "integer",
+            "enum": [
+              301,
+              501,
+              701
+            ],
+            "title": "Game"
+          },
+          "active": {
+            "type": "integer",
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Active"
+          },
+          "legs": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Legs"
+          },
+          "sets": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Sets"
+          },
+          "doubleOut": {
+            "type": "boolean",
+            "title": "Doubleout"
+          },
+          "players": {
+            "items": {
+              "$ref": "#/components/schemas/TVPlayer"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Players"
+          },
+          "darts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Darts"
+          },
+          "total": {
+            "type": "integer",
+            "maximum": 180.0,
+            "minimum": 0.0,
+            "title": "Total"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "paused",
+              "completed",
+              "abandoned",
+              "leg",
+              "set",
+              "waiting"
+            ],
+            "title": "Status"
+          },
+          "winner": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Winner"
+          }
+        },
+        "type": "object",
+        "required": [
+          "game",
+          "active",
+          "legs",
+          "sets",
+          "doubleOut",
+          "players",
+          "darts",
+          "total",
+          "status"
+        ],
+        "title": "Mirror"
       },
       "Move": {
         "properties": {
@@ -911,6 +1061,84 @@
         },
         "type": "object",
         "title": "Settings"
+      },
+      "TVPlayer": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "score": {
+            "type": "integer",
+            "maximum": 701.0,
+            "minimum": 0.0,
+            "title": "Score"
+          },
+          "legs": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Legs"
+          },
+          "sets": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Sets"
+          },
+          "average": {
+            "type": "number",
+            "maximum": 180.0,
+            "minimum": 0.0,
+            "title": "Average"
+          },
+          "f9": {
+            "type": "number",
+            "maximum": 180.0,
+            "minimum": 0.0,
+            "title": "F9"
+          },
+          "co": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Co"
+          },
+          "highest": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Highest"
+          },
+          "tons": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Tons"
+          },
+          "big": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Big"
+          },
+          "maxima": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Maxima"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "score",
+          "legs",
+          "sets",
+          "average",
+          "f9",
+          "co",
+          "highest",
+          "tons",
+          "big",
+          "maxima"
+        ],
+        "title": "TVPlayer"
       },
       "ValidationError": {
         "properties": {

@@ -430,6 +430,7 @@ class Operation(BaseModel):
 def update(mid: UUID, body: Operation, u=Depends(user), c=Depends(connection)):
     writer(u)
     row = match(c, mid, u, True)
+    require(row["state"].get("source") != "apple")
     a = body.action
     if a.kind == "takeover":
         require(u["role"] in ("owner", "admin"))
@@ -607,6 +608,72 @@ async def stream(ws: WebSocket):
             await asyncio.sleep(0.1 if "state" in data else 0.5)
     except (WebSocketDisconnect, OSError):
         pass
+
+
+class TVPlayer(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    score: int = Field(ge=0, le=701)
+    legs: int = Field(ge=0)
+    sets: int = Field(ge=0)
+    average: float = Field(ge=0, le=180)
+    f9: float = Field(ge=0, le=180)
+    co: float = Field(ge=0)
+    highest: int = Field(ge=0)
+    tons: int = Field(ge=0)
+    big: int = Field(ge=0)
+    maxima: int = Field(ge=0)
+
+
+class Mirror(BaseModel):
+    game: Literal[301, 501, 701]
+    active: int = Field(ge=0, le=3)
+    legs: int = Field(ge=1)
+    sets: int = Field(ge=1)
+    doubleOut: bool
+    players: list[TVPlayer] = Field(min_length=1, max_length=4)
+    darts: list[str] = Field(max_length=3)
+    total: int = Field(ge=0, le=180)
+    status: Literal[
+        "active", "paused", "completed", "abandoned", "leg", "set", "waiting"
+    ]
+    winner: int | None = None
+
+
+@api.put("/mirror/{mid}/{seq}")
+def mirror(mid: UUID, seq: int, body: Mirror, u=Depends(user), c=Depends(connection)):
+    from .game import target
+
+    writer(u)
+    check(0 < seq < 2**53 and body.active < len(body.players))
+    check(body.winner is None or 0 <= body.winner < len(body.players))
+    values = {target(i, m): i * m for i in range(21) for m in [1, 2, 3]}
+    values.update({"Bull": 50, "25": 25})
+    check(
+        all(x in values for x in body.darts)
+        and sum(values[x] for x in body.darts) == body.total
+    )
+    state = dict(body.model_dump(), source="apple", event="state.snapshot")
+    sql(
+        c,
+        """INSERT INTO matches(id,space,controller,revision,state)
+        VALUES(:i,:w,:s,:r,CAST(:p AS jsonb)) ON CONFLICT(id) DO NOTHING""",
+        i=mid,
+        w=u["space"],
+        s=u["id"],
+        r=seq,
+        p=json.dumps(state),
+    )
+    row = match(c, mid, u, True)
+    require(row["controller"] == u["id"] and row["state"].get("source") == "apple")
+    if row["revision"] < seq:
+        sql(
+            c,
+            "UPDATE matches SET state=CAST(:p AS jsonb),revision=:r,updated_at=now() WHERE id=:i",
+            p=json.dumps(state),
+            r=seq,
+            i=mid,
+        )
+    return {"revision": max(seq, row["revision"])}
 
 
 app.include_router(api)

@@ -98,21 +98,26 @@ function Score({
   const board = route.length > 0 && mode === "checkout" && pref.board !== false;
   const count = s.players.length;
   const winner = s.winner == null ? "" : s.players[s.winner].name;
-  const note = over
-    ? t("WINNER", "POBEDNIK") + " · " + winner
-    : s.status === "paused"
-      ? t("PAUSED", "PAUZA")
-      : s.status === "abandoned"
-        ? t("ABANDONED", "PREKINUTO")
-        : s.event === "bust.detected"
-          ? "BUST"
-          : s.event === "leg.completed"
-            ? t("LEG WON", "OSVOJEN LEG")
-            : s.event === "set.completed"
-              ? t("SET WON", "OSVOJEN SET")
-              : s.previous?.total === 180
-                ? "180!"
-                : null;
+  const note =
+    s.status === "leg"
+      ? t("LEG WON", "OSVOJEN LEG")
+      : s.status === "set"
+        ? t("SET WON", "OSVOJEN SET")
+        : over
+          ? t("WINNER", "POBEDNIK") + " · " + winner
+          : s.status === "paused"
+            ? t("PAUSED", "PAUZA")
+            : s.status === "abandoned"
+              ? t("ABANDONED", "PREKINUTO")
+              : s.event === "bust.detected"
+                ? "BUST"
+                : s.event === "leg.completed"
+                  ? t("LEG WON", "OSVOJEN LEG")
+                  : s.event === "set.completed"
+                    ? t("SET WON", "OSVOJEN SET")
+                    : s.previous?.total === 180
+                      ? "180!"
+                      : null;
   return (
     <main
       className={
@@ -308,7 +313,12 @@ function Display() {
         document.documentElement.requestFullscreen?.().catch(() => {})
       }
     >
-      {data.state ? (
+      {data.state?.status === "waiting" ? (
+        <main className="pair">
+          <Logo />
+          Waiting for match · Čekanje partije
+        </main>
+      ) : data.state ? (
         <Score s={data.state} pref={data.settings} online={online} />
       ) : (
         <main className="pair">
