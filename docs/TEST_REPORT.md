@@ -14,3 +14,11 @@ Verified TLS with a dedicated CA file, health dc002 and the TV HTML on port 8443
 Verified SHA-256 of the first encrypted dump and decrypted it on the Mac. Streamed it into a separate drill01 database in dartcheck. Restored schema dc002 and zero matches as expected before onboarding. A populated production recovery rehearsal remains outstanding.
 
 Linux container regression against the isolated dartcheck database passed all 11 tests with one Starlette TestClient deprecation warning. The suite used read-only source, script and fixture mounts. macOS built successfully and iOS Swift Testing passed 39 tests across four suites. No physical device run was performed.
+
+## Isolated replica and replay verification
+
+- Apple simulator passed 47 tests across seven suites. The macOS target built without signing. New tests cover edit conflicts, stale decisions, durable deletion, tombstone import, independent edits, immutable results, export validation, attachment integrity and pending operation preservation. No Apple installation was connected to the live server.
+- A fresh local PostgreSQL database passed 14 backend tests with a Starlette deprecation warning. Concurrent writers returned one success and one 409. Paging covered 105 initial records, intervening writes, atomic batch rollback, retries, account isolation and replay branches.
+- Two Chromium contexts completed create, rename, conflict, explicit rebase and delete. A separate replay test with a fresh local API confirmed the original still held 481 points after the practice fork. The scoreboard regression covered six viewports, checkout, pairing and revocation. Eight additional mode fixtures rendered.
+- Maven compiled the Retrofit contract and passed three JVM tests on JDK 21. No Android runtime or physical TV was exercised.
+- Live checks used only health, static assets and an unauthenticated replay request which returned 401. No production account or match was created for these tests.
