@@ -45,6 +45,10 @@ final class MiniHub: ObservableObject {
     @Published var status = ""
     @Published var displays: [String] = []
     @Published var busy = false
+    @Published var safeMargin = 3
+    @Published var sizePercent = 100
+    @Published var showBoard = true
+    @Published var showRoute = true
     @Published var mode = "checkout"
     @Published var language = Locale.current.language.languageCode?.identifier == "sr" ? "sr" : "en"
     private var credential: String { server + "|" + name }
@@ -135,7 +139,7 @@ final class MiniHub: ObservableObject {
             try save()
         }
         while true {
-            let bytes = try await request("sync?after=" + String(journal.cursor))
+            let bytes = try await request("sync", query: [URLQueryItem(name: "after", value: String(journal.cursor))])
             guard let rows = try JSONSerialization.jsonObject(with: bytes) as? [[String:Any]] else { throw URLError(.cannotParseResponse) }
             for row in rows {
                 guard let seq = row["seq"] as? Int, let kind = row["kind"] as? String,
@@ -167,11 +171,13 @@ final class MiniHub: ObservableObject {
     }
 
     private func request(_ path: String, _ method: String = "GET", _ data: Data? = nil,
-                         retry: Bool = true, refresh: String? = nil) async throws -> Data {
+                         retry: Bool = true, refresh: String? = nil, query: [URLQueryItem] = []) async throws -> Data {
         guard let parts = URLComponents(string: server), parts.scheme == "https", parts.host != nil,
               parts.user == nil, parts.password == nil, parts.query == nil, parts.fragment == nil,
               parts.path.isEmpty || parts.path == "/", let base = parts.url else { throw URLError(.badURL) }
-        var req = URLRequest(url: base.appendingPathComponent("api/v1/" + path), timeoutInterval: 10)
+        var target = base.appendingPathComponent("api/v1/" + path)
+        if !query.isEmpty { target.append(queryItems: query) }
+        var req = URLRequest(url: target, timeoutInterval: 10)
         req.httpMethod = method
         req.httpBody = data
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -183,7 +189,7 @@ final class MiniHub: ObservableObject {
         let code = (response as? HTTPURLResponse)?.statusCode
         if code == 401, connected, retry {
             try await renew()
-            return try await request(path, method, data, retry: false)
+            return try await request(path, method, data, retry: false, query: query)
         }
         guard code == 200 else { throw URLError(code == 409 ? .cannotWriteToFile : .badServerResponse) }
         return body
@@ -241,7 +247,10 @@ final class MiniHub: ObservableObject {
         UserDefaults.standard.set(name, forKey: "hub.name")
         if !sessionID.isEmpty { UserDefaults.standard.set(sessionID, forKey: "hub.session." + credential) }
         else { sessionID = UserDefaults.standard.string(forKey: "hub.session." + credential) ?? "" }
-        mirror = UUID()
+        let mirrorKey = "hub.mirror." + credential + "|" + sessionID
+        mirror = UUID(uuidString: UserDefaults.standard.string(forKey: mirrorKey) ?? "") ?? UUID()
+        UserDefaults.standard.set(mirror.uuidString, forKey: mirrorKey)
+        try await reloadDisplays()
     }
 
     func logout() async throws {
@@ -278,10 +287,35 @@ final class MiniHub: ObservableObject {
         try await configure()
     }
 
+    private struct ScreenOptions: Encodable {
+        let mode, language: String
+        let safe: Int
+        let scale: Double
+        let board, route: Bool
+    }
+
+    func reloadDisplays() async throws {
+        struct RemoteScreen: Decodable { let id: String; let match: UUID }
+        let result = try await request("displays")
+        let linked = try JSONDecoder().decode([RemoteScreen].self, from: result).filter { $0.match == mirror }
+        if !linked.isEmpty {
+            struct Snapshot: Decodable { let revision: Int }
+            let bytes = try await request("matches/" + mirror.uuidString + "/live")
+            sequence = max(sequence, try JSONDecoder().decode(Snapshot.self, from: bytes).revision)
+        } else {
+            mirror = UUID()
+            UserDefaults.standard.set(mirror.uuidString, forKey: "hub.mirror." + credential + "|" + sessionID)
+        }
+        displays = linked.map { $0.id }
+    }
+
     func configure() async throws {
+        let options = ScreenOptions(mode: mode, language: language, safe: safeMargin,
+                                    scale: Double(sizePercent) / 100, board: showBoard, route: showRoute)
+        let body = try JSONEncoder().encode(options)
         for id in displays {
             _ = try await request("displays/" + id + "/" + mirror.uuidString, "PUT",
-                                  JSONEncoder().encode(["mode": mode, "language": language]))
+                                  body)
         }
     }
 
@@ -392,6 +426,7 @@ struct HubSettings: View {
                         TextField("TV kod", text: $code)
                         ResultQRReader(source: $code)
                         Button("Poveži TV") { hub.perform { try await hub.pair(code, game: game); code = "" } }
+                        Button("Osveži listu ekrana") { hub.perform { try await hub.reloadDisplays() } }
                         ForEach(hub.displays, id: \.self) { id in
                             Button("Prekini vezu · \(String(id.prefix(6)))") { hub.perform { try await hub.disconnect(id) } }
                         }
@@ -402,6 +437,10 @@ struct HubSettings: View {
                             Text("English").tag("en")
                             Text("Srpski").tag("sr")
                         }
+                        Stepper("Margina · \(hub.safeMargin)%", value: $hub.safeMargin, in: 0...8)
+                        Stepper("Veličina · \(hub.sizePercent)%", value: $hub.sizePercent, in: 75...110, step: 5)
+                        Toggle("Grafički Checkout", isOn: $hub.showBoard).disabled(hub.mode != "checkout")
+                        Toggle("Tekstualni Checkout", isOn: $hub.showRoute)
                         Button("Primeni") { hub.perform { try await hub.configure() } }
                     }
                 }
