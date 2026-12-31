@@ -45,7 +45,7 @@ private func metric(_ title: String, _ value: String, _ symbol: String, positive
     .accessibilityElement(children: .combine)
 }
 
-private struct BoardAnalytics: View {
+struct BoardAnalytics: View {
     let hits: [Int: Int]
     @State private var selected = 20
 

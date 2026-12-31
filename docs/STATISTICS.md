@@ -22,3 +22,11 @@ Open **MiniHub statistika** in Apple settings or **All modes · Napredna statist
 | Kup duel | Win percentage and losses |
 
 The report uses the last 20 measured values in chronological order. With ten measurements the difference compares the last five against the prior five. Lower values are better for placement and darts to finish. Target ratios use intended targets when recorded, otherwise the recorded field counters. A checkout target represents a finish total. Win streaks are within the selected period. Source data can omit metrics. Large workspace performance and a complete shot-by-shot heatmap remain unverified.
+
+## Hit maps
+
+In an X01 report select All, Single, Double or Triple. Web colors are scaled to the most frequent visible bed. Apple users can select a segment on the board. Both single regions share one count. Darts recorded as misses contribute to recorded coverage and the unfiltered total. There is no measured radial position or Cartesian impact coordinate. A visit total provides no bed information. Face values include bust darts and may exceed credited points.
+
+The heat object uses decimal keys equal to four times the segment plus the ring multiplier. Misses normalize to key 1. Outer and inner bull are 101 and 102. Optional keys are absent when there is no evidence. X01 reports aggregate imported analytics.hits and individual web darts. For completed web matches predating heatVersion, a read-only recursive query follows the surviving head chain and excludes undone moves. This can add a query per legacy game. Existing history is never rewritten. Live games already open during upgrade may have partial counts until the report is rebuilt after completion.
+
+The target matrix shows hits and attempts for other modes where supplied. Each tile displays a whole percentage rounded down. Red is below 40 percent, amber is 40 to below 70 percent and green starts at 70 percent. These are display thresholds. Checkout Practice targets can be totals up to 170. They are not individual beds.

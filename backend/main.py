@@ -272,6 +272,38 @@ def statistics(u=Depends(user), c=Depends(connection, scope="function")):
     ).all()
 
 
+def historical_hits(c, workspace, mid, state):
+    # Follow the undo chain, never the raw chronological list of attempts.
+    # The projection is built only in memory for pre-map X01 games.
+    rows = sql(
+        c,
+        """
+        WITH RECURSIVE kept(seq,prior,player,action) AS (
+            SELECT e.seq,(e.before_state->>'head')::bigint,
+                   (e.before_state->>'active')::int,e.action
+            FROM matches m JOIN events e ON e.match=m.id
+              AND e.seq=(m.state->>'head')::bigint
+            WHERE m.id=:mid AND m.space=:space
+            UNION ALL
+            SELECT e.seq,(e.before_state->>'head')::bigint,
+                   (e.before_state->>'active')::int,e.action
+            FROM kept k JOIN events e ON e.match=:mid AND e.seq=k.prior AND e.seq<k.seq
+        )
+        SELECT player,action FROM kept WHERE action->>'kind'='dart'
+        """,
+        mid=mid,
+        space=workspace,
+    )
+    players = [dict(p, heat={}) for p in state["players"]]
+    for event in rows:
+        action = event["action"]
+        value = action["value"]
+        key = str(value * 4 + action["multiplier"] if value else 1)
+        heat = players[event["player"]]["heat"]
+        heat[key] = heat.get(key, 0) + 1
+    return dict(state, players=players)
+
+
 @api.get("/statistics/modes")
 def mode_statistics(
     days: int = 0, u=Depends(user), c=Depends(connection, scope="function")
@@ -310,6 +342,8 @@ def mode_statistics(
                     continue
                 stamp = value + 978307200
             if cutoff is None or stamp >= cutoff:
+                if row["kind"] == "web" and not data.get("heatVersion"):
+                    data = historical_hits(c, u["space"], row["id"], data)
                 yield row["kind"], data, stamp
 
     return reports(records())
@@ -706,6 +740,9 @@ class Settings(BaseModel):
     language: Literal["en", "sr"] = "en"
     safe: int = Field(3, ge=0, le=8)
     scale: float = Field(1, ge=0.75, le=1.1)
+    clock: bool = False
+    heatmap: bool = False
+    sound: bool = False
     animation: bool = True
     board: bool = True
     route: bool = True
@@ -852,6 +889,7 @@ async def stream(ws: WebSocket):
 
 
 class TVPlayer(BaseModel):
+    heat: dict[str, int] = Field(default_factory=dict, max_length=63)
     name: str = Field(min_length=1, max_length=100)
     score: int = Field(ge=0, le=701)
     legs: int = Field(ge=0)
@@ -960,7 +998,11 @@ def mirror(
             all(x in values for x in body.darts)
             and sum(values[x] for x in body.darts) == body.total
         )
+        from .analytics import hit_map
+
         state = dict(body.model_dump(), source="apple", event="state.snapshot")
+        for player in state["players"]:
+            player["heat"] = hit_map([player])
     sql(
         c,
         """INSERT INTO matches(id,space,controller,revision,state)

@@ -8,7 +8,7 @@ import kotlinx.serialization.json.JsonObject
 // Provide an authenticated OkHttp interceptor with X-Dart-Client: 1 and X-Native: 1.
 @Serializable data class Credentials(val name:String,val password:String,val device:String)
 @Serializable data class Tokens(val access:String,val refresh:String,val account:String?=null,val session:String?=null)
-@Serializable data class Player(val name:String,val score:Int,val legs:Int?=null,val sets:Int?=null)
+@Serializable data class Player(val name:String,val score:Int,val legs:Int?=null,val sets:Int?=null,val heat:Map<String,Long> = emptyMap())
 @Serializable data class Snapshot(val matchId:String,val revision:Long,val players:List<Player>,val checkout:List<String>,val status:String)
 @Serializable data class Move(val kind:String,val value:Int=0,val multiplier:Int=1,val used:Int=3,val double:Boolean=false)
 @Serializable data class Command(val op:String,val base:Long,val action:Move)
@@ -18,7 +18,7 @@ import kotlinx.serialization.json.JsonObject
 @Serializable data class ModeStats(
     val mode:String, val player:String, val name:String, val count:Long,
     val metrics:Map<String,Double>, val trend:String, val history:List<Double>,
-    val targets:List<TargetStats>
+    val targets:List<TargetStats>, val heat:Map<String,Long> = emptyMap()
 )
 interface MiniHub {
     @GET("statistics/modes") suspend fun statistics(@Query("days") days:Int=0):List<ModeStats>

@@ -53,3 +53,15 @@ struct FutureResultTests {
         #expect(restored.entries.count == sent.count + 2)
     }
 }
+
+@MainActor
+struct HubMapTests {
+    @Test func decodeAndFilterRings() throws {
+        let json = #"{"mode":"X01","player":"name/demo","name":"demo","count":1,"metrics":{},"trend":"avg","history":[],"targets":[],"heat":{"1":1,"83":4,"101":1,"102":2,"103":9,"82":2,"81":3}}"#
+        let r = try JSONDecoder().decode(HubReport.self, from: Data(json.utf8))
+        #expect(r.counts(ring: 3) == [83:4])
+        #expect(r.counts(ring: 2) == [82:2,102:2])
+        #expect(r.counts(ring: 1) == [81:3,101:1])
+        #expect(r.counts(ring: 0).values.reduce(0,+) == 13)
+    }
+}

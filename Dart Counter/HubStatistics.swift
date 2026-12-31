@@ -10,6 +10,16 @@ struct HubReport: Decodable, Identifiable {
     let count: Int
     let metrics: [String: Double]
     let history: [Double]
+    let heat: [Int: Int]?
+    func counts(ring: Int) -> [Int: Int] {
+        (heat ?? [:]).filter { key, count in
+            let n = key / 4, m = key % 4
+            return count > 0 && count <= 1_000_000_000 &&
+                ((key == 1 && ring == 0) ||
+                 (((1...20).contains(n) && (1...3).contains(m) || n == 25 && (1...2).contains(m))
+                  && (ring == 0 || m == ring)))
+        }
+    }
     let targets: [Target]
     var id: String { mode + "/" + player }
     var displayName: String {
@@ -66,6 +76,7 @@ struct HubStatistics: View {
 
 private struct HubBreakdown: View {
     let report: HubReport
+    @State private var ring = 0
     var body: some View {
         List {
             Section(report.mode) {
@@ -73,6 +84,22 @@ private struct HubBreakdown: View {
                 ForEach(report.metrics.keys.sorted(), id: \.self) { key in
                     if let value = report.metrics[key] {
                         LabeledContent(key, value: value.formatted(.number.precision(.fractionLength(0...2))))
+                    }
+                }
+            }
+            if report.mode == "X01" {
+                Section("Mapa pogodaka") {
+                    Picker("Prsten", selection: $ring) {
+                        Text("Sve").tag(0)
+                        Text("Single").tag(1)
+                        Text("Double").tag(2)
+                        Text("Triple").tag(3)
+                    }.pickerStyle(.segmented)
+                    let counts = report.counts(ring: ring)
+                    if ring != 0 && counts.isEmpty {
+                        Text("Nema zabeleženih pogodaka za izabrani prsten.")
+                    } else {
+                        BoardAnalytics(hits: counts)
                     }
                 }
             }
@@ -86,12 +113,26 @@ private struct HubBreakdown: View {
                 }
             }
             if !report.targets.isEmpty {
-                Section("Pogoci po polju") {
-                    ForEach(report.targets, id: \.target) { cell in
-                        LabeledContent(cell.target == "25" && report.mode != "Checkout Practice" ? "Bull" : cell.target,
-                                       value: "\(cell.hits) / \(cell.attempts)")
-                        ProgressView(value: Double(cell.hits), total: Double(cell.attempts))
+                Section("Uspešnost po cilju") {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], spacing: 8) {
+                        ForEach(report.targets, id: \.target) { cell in
+                            let rate = Double(cell.hits) / Double(max(cell.attempts, 1))
+                            let color: Color = rate >= 0.7 ? .green : rate >= 0.4 ? .orange : .red
+                            VStack(spacing: 4) {
+                                Text(cell.target == "25" && report.mode != "Checkout Practice" ? "Bull" : cell.target)
+                                    .font(.headline)
+                                Text("\(Int((rate * 100).rounded(.down)))%")
+                                    .font(.title3.bold())
+                                Text("\(cell.hits) / \(cell.attempts)").font(.caption)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(color.opacity(0.21), in: RoundedRectangle(cornerRadius: 12))
+                            .accessibilityElement(children: .combine)
+                        }
                     }
+                    Text("Crveno ispod 40% · narandžasto 40–69% · zeleno od 70%")
+                        .font(.caption).foregroundStyle(.secondary)
                 }
             }
         }

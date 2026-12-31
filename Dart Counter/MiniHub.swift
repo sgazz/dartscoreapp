@@ -55,6 +55,10 @@ final class MiniHub: ObservableObject {
     @Published var sizePercent = 100
     @Published var showBoard = true
     @Published var showRoute = true
+    @Published var tvClock = false
+    @Published var tvHeat = false
+    @Published var tvSound = false
+    @Published var tvAnimation = true
     @Published var mode = "checkout"
     @Published var language = Locale.current.language.languageCode?.identifier == "sr" ? "sr" : "en"
     private var credential: String { server + "|" + name }
@@ -484,7 +488,7 @@ final class MiniHub: ObservableObject {
         let mode, language: String
         let safe: Int
         let scale: Double
-        let board, route: Bool
+        let board, route, clock, heatmap, sound, animation: Bool
     }
 
     func reloadDisplays() async throws {
@@ -504,7 +508,8 @@ final class MiniHub: ObservableObject {
 
     func configure() async throws {
         let options = ScreenOptions(mode: mode, language: language, safe: safeMargin,
-                                    scale: Double(sizePercent) / 100, board: showBoard, route: showRoute)
+                                    scale: Double(sizePercent) / 100, board: showBoard, route: showRoute,
+                                    clock: tvClock, heatmap: tvHeat, sound: tvSound, animation: tvAnimation)
         let body = try JSONEncoder().encode(options)
         for id in displays {
             _ = try await request("displays/" + id + "/" + mirror.uuidString, "PUT",
@@ -519,7 +524,9 @@ final class MiniHub: ObservableObject {
 
     private func encode(_ game: GameStore, state: String? = nil) throws -> Data {
         let players: [[String:Any]] = game.players.map { p in
-            ["name":p.name, "score":p.score, "legs":p.legs, "sets":p.setCount, "average":p.threeDartAverage,
+            let counts = p.analytics?.hits ?? [:]
+            let heat = Dictionary(uniqueKeysWithValues: counts.map { (String($0.key), $0.value) })
+            return ["heat":heat, "name":p.name, "score":p.score, "legs":p.legs, "sets":p.setCount, "average":p.threeDartAverage,
              "f9":p.firstNineAverage,"co":p.checkoutPercentage,"highest":p.highestCheckout ?? 0,
              "tons":p.tonPlus ?? 0,"big":p.tonFortyPlus ?? 0,"maxima":p.maximums ?? 0]
         }
@@ -688,6 +695,11 @@ struct HubSettings: View {
                         Stepper("Veličina · \(hub.sizePercent)%", value: $hub.sizePercent, in: 75...110, step: 5)
                         Toggle("Grafički Checkout", isOn: $hub.showBoard).disabled(hub.mode != "checkout")
                         Toggle("Tekstualni Checkout", isOn: $hub.showRoute)
+                        Toggle("Mapa pogodaka · X01", isOn: $hub.tvHeat)
+                        Toggle("Sat na TV ekranu", isOn: $hub.tvClock)
+                        Toggle("Animacije", isOn: $hub.tvAnimation)
+                        Toggle("Zvučni signali", isOn: $hub.tvSound)
+                        if hub.tvSound { Text("Na TV ekranu pritisni dugme za zvuk da pregledač dozvoli reprodukciju.") }
                         Button("Primeni") { hub.perform { try await hub.configure() } }
                     }
                 }

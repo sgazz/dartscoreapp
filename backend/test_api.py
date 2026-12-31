@@ -79,6 +79,21 @@ def test_live(clients):
     assert s["checkout"] == ["Bull"]
     send("dart", 25, 2)
     assert s["status"] == "completed"
+    assert ok(c.get("statistics/modes"))[0]["heat"] == {"83": 2, "102": 1}
+    from .main import historical_hits, sql
+
+    with db.connect() as conn:
+        row = sql(
+            conn, "SELECT id,space,state FROM matches WHERE id=:m", m=s["matchId"]
+        ).one()
+        rebuilt = historical_hits(conn, row["space"], row["id"], row["state"])
+        assert rebuilt["players"][0]["heat"] == {"83": 2, "102": 1}
+        assert (
+            historical_hits(conn, uuid4(), row["id"], row["state"])["players"][0][
+                "heat"
+            ]
+            == {}
+        )
     ok(c.delete("displays/" + did))
     assert ok(tv.get("screen")) == {"revoked": True}
 
@@ -464,3 +479,73 @@ def test_three_digit_checkout_targets():
         ]
     )
     assert rows[0]["targets"] == [dict(target="170", attempts=1, hits=1)]
+
+
+def test_hit_map_sources():
+    from .analytics import reports
+
+    data = [
+        (
+            "matches",
+            dict(
+                players=[
+                    dict(
+                        name="A",
+                        dartsThrown=10,
+                        analytics=dict(
+                            hits={
+                                "83": 2,
+                                "1": 1,
+                                "102": 1,
+                                "101": 1,
+                                "103": 4,
+                                "0": 4,
+                                "82": -1,
+                            }
+                        ),
+                    )
+                ]
+            ),
+            1,
+        ),
+        (
+            "web",
+            dict(players=[dict(name="A", thrown=5, heat={"83": 1, "82": 2, "1": 1})]),
+            2,
+        ),
+        ("matches", dict(players=[dict(name="A", dartsThrown=3)]), 3),
+    ]
+    report = reports(data)[0]
+    assert report["heat"] == {"83": 3, "82": 2, "101": 1, "102": 1, "1": 2}
+    assert report["metrics"]["Coverage %"] == 50
+    assert reports([data[2]])[0]["heat"] == {}
+
+
+def test_live_map_undo_and_tv_settings(clients):
+    c, tv, _ = clients
+    register(c)
+    match = ok(c.post("matches", json=dict(names=["Demo"])))
+    mid = match["matchId"]
+    did = ok(c.post("displays/pair/" + mid, json=ok(tv.post("displays"))))["id"]
+    prefs = dict(heatmap=True, clock=True, sound=True, animation=False)
+    ok(c.put("displays/" + did + "/" + mid, json=prefs))
+    assert ok(tv.get("screen"))["settings"].items() >= prefs.items()
+
+    def action(base, kind, value, m=1):
+        return ok(
+            c.post(
+                "matches/" + mid + "/events",
+                json=dict(
+                    op=str(uuid4()),
+                    base=base,
+                    action=dict(kind=kind, value=value, multiplier=m),
+                ),
+            )
+        )
+
+    assert action(1, "visit", 180)["players"][0].get("heat", {}) == {}
+    assert action(2, "dart", 20, 3)["players"][0]["heat"] == {"83": 1}
+    assert action(3, "dart", 25, 2)["players"][0]["heat"] == {"83": 1, "102": 1}
+    assert action(4, "undo", 0)["players"][0]["heat"] == {"83": 1}
+    assert action(5, "dart", 0)["players"][0]["heat"] == {"83": 1, "1": 1}
+    assert ok(tv.get("screen"))["state"]["players"][0]["heat"] == {"83": 1, "1": 1}

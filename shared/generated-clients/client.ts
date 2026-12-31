@@ -9,7 +9,7 @@ export type Delta = Omit<Change, "base"> & { revision: number; seq: number };
 export type Snapshot = {
   matchId: string;
   revision: number;
-  players: { name: string; score: number }[];
+  players: { name: string; score: number; heat?: Record<string, number> }[];
   checkout: string[];
   status: string;
 };
@@ -20,6 +20,7 @@ export type ModeStats = {
   count: number;
   metrics: Record<string, number>;
   trend: string;
+  heat?: Record<string, number>;
   history: number[];
   targets: { target: string; hits: number; attempts: number }[];
 };

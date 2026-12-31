@@ -22,6 +22,35 @@ def number(value):
     return type(value) in (float, int) and abs(value) < 1e12 and isfinite(value)
 
 
+def hit_map(players):
+    counts = defaultdict(int)
+    for player in players:
+        analytics = player.get("analytics")
+        source = (
+            analytics.get("hits") if isinstance(analytics, dict) else player.get("heat")
+        )
+        if not isinstance(source, dict):
+            continue
+        for key, count in source.items():
+            if (
+                not isinstance(key, str)
+                or not key.isascii()
+                or not key.isdecimal()
+                or len(key) > 3
+            ):
+                continue
+            if type(count) is not int or not 0 < count <= 10000000:
+                continue
+            segment, ring = divmod(int(key), 4)
+            if segment == 0 and ring in (1, 2, 3):
+                counts["1"] += count
+            elif (1 <= segment <= 20 and ring > 0) or (
+                segment == 25 and ring in (1, 2)
+            ):
+                counts[str(int(key))] += count
+    return dict(counts)
+
+
 def aggregate(mode, rows):
     metrics = {}
     players = [r[1] for r in rows]
@@ -156,7 +185,16 @@ def aggregate(mode, rows):
     history = [round(p[trend], 2) for p in players if number(p.get(trend))][-20:]
     if len(history) >= 10:
         add("Last 5 − prior 5", (sum(history[-5:]) - sum(history[-10:-5])) / 5)
+    heat = hit_map(players) if mode == "X01" else {}
+    if heat:
+        recorded = sum(heat.values())
+        add("Mapped darts", recorded)
+        add("Recorded misses", heat.get("1", 0))
+        add("Miss %", ratio(heat.get("1", 0), recorded))
+        if darts >= recorded:
+            add("Coverage %", ratio(recorded, darts))
     return dict(
+        heat=heat,
         count=len(rows),
         metrics=metrics,
         trend=trend,

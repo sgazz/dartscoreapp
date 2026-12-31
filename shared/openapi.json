@@ -1471,6 +1471,21 @@
             "title": "Scale",
             "default": 1
           },
+          "clock": {
+            "type": "boolean",
+            "title": "Clock",
+            "default": false
+          },
+          "heatmap": {
+            "type": "boolean",
+            "title": "Heatmap",
+            "default": false
+          },
+          "sound": {
+            "type": "boolean",
+            "title": "Sound",
+            "default": false
+          },
           "animation": {
             "type": "boolean",
             "title": "Animation",
@@ -1492,6 +1507,14 @@
       },
       "TVPlayer": {
         "properties": {
+          "heat": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "maxProperties": 63,
+            "title": "Heat"
+          },
           "name": {
             "type": "string",
             "maxLength": 100,

@@ -66,6 +66,7 @@ def start(g):
     check(g.first < len(g.names) and all(0 < len(n.strip()) <= 60 for n in g.names))
     return dict(
         game=g.game,
+        heatVersion=1,
         doubleOut=g.doubleOut,
         legs=g.legs,
         sets=g.sets,
@@ -118,6 +119,9 @@ def play(s, a):
     s.pop("previous", None)
     if a.kind == "dart":
         check((v <= 20 or v == 25 and a.multiplier <= 2) and (v or a.multiplier == 1))
+        heat = p.setdefault("heat", {})
+        key = str(v * 4 + a.multiplier if v else 1)
+        heat[key] = heat.get(key, 0) + 1
         s["darts"].append(target(v, a.multiplier))
         v *= a.multiplier
         used = len(s["darts"])
