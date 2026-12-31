@@ -1,0 +1,596 @@
+import { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { QRCodeSVG } from "qrcode.react";
+import { Board, colors } from "./board";
+import "./style.css";
+type Player = {
+  name: string;
+  score: number;
+  legs: number;
+  sets: number;
+  average?: number;
+  highest?: number;
+  tons?: number;
+  big?: number;
+  maxima?: number;
+  f9?: number;
+  co?: number;
+};
+type Game = {
+  matchId: string;
+  revision: number;
+  game: number;
+  active: number;
+  players: Player[];
+  doubleOut: boolean;
+  legs: number;
+  sets: number;
+  total: number;
+  darts: string[];
+  checkout: string[];
+  status: string;
+  event: string;
+  winner?: number;
+  previous?: { total: number };
+};
+type Settings = {
+  mode?: string;
+  language?: string;
+  safe?: number;
+  scale?: number;
+  board?: boolean;
+  route?: boolean;
+};
+type Screen = {
+  state?: Game;
+  settings?: Settings;
+  code?: string;
+  revoked?: boolean;
+};
+const api = "/api/v1/";
+async function request(
+  path: string,
+  body?: unknown,
+  method = body === undefined ? "GET" : "POST",
+  retry = true,
+): Promise<any> {
+  const r = await fetch(api + path, {
+    method,
+    headers: { "Content-Type": "application/json", "X-Dart-Client": "1" },
+    body: JSON.stringify(body),
+    cache: "no-store",
+  });
+  if (
+    r.status === 401 &&
+    retry &&
+    path !== "sessions/refresh" &&
+    !path.startsWith("auth/")
+  ) {
+    await request("sessions/refresh", {}, "POST", false);
+    return request(path, body, method, false);
+  }
+  if (!r.ok) throw Error(path + " · " + r.status);
+  return r.json();
+}
+function Logo() {
+  return (
+    <strong className="logo">
+      <i>◎</i> DARTSCORE <b>ULTIMA</b>
+    </strong>
+  );
+}
+function Score({
+  s,
+  pref = {},
+  online,
+}: {
+  s: Game;
+  pref?: Settings;
+  online: boolean;
+}) {
+  const sr = pref.language === "sr",
+    t = (a: string, b: string) => (sr ? b : a);
+  const mode = pref.mode || "checkout",
+    minimal = mode === "minimal",
+    over = s.status === "completed";
+  const detail = mode === "statistics" || over;
+  const route = s.checkout || [];
+  const board = route.length > 0 && mode === "checkout" && pref.board !== false;
+  const count = s.players.length;
+  const winner = s.winner == null ? "" : s.players[s.winner].name;
+  const note = over
+    ? t("WINNER", "POBEDNIK") + " · " + winner
+    : s.status === "paused"
+      ? t("PAUSED", "PAUZA")
+      : s.status === "abandoned"
+        ? t("ABANDONED", "PREKINUTO")
+        : s.event === "bust.detected"
+          ? "BUST"
+          : s.event === "leg.completed"
+            ? t("LEG WON", "OSVOJEN LEG")
+            : s.event === "set.completed"
+              ? t("SET WON", "OSVOJEN SET")
+              : s.previous?.total === 180
+                ? "180!"
+                : null;
+  return (
+    <main
+      className={
+        "tv " +
+        (minimal ? "minimal " : "") +
+        (detail ? "details " : "") +
+        (board ? "hasboard" : "")
+      }
+      style={
+        {
+          padding: (pref.safe ?? 3) + "vmin",
+          "--scale": pref.scale ?? 1,
+        } as React.CSSProperties
+      }
+    >
+      <header>
+        <Logo />
+        <strong>
+          {s.game} · {s.doubleOut ? "DOUBLE OUT" : "STRAIGHT OUT"}
+        </strong>
+        <b className={online ? "green" : "red"}>
+          ● {online ? t("LIVE", "UŽIVO") : t("OFFLINE", "BEZ VEZE")}
+        </b>
+      </header>
+      <section className={"players n" + count}>
+        {s.players.map((p, i) => (
+          <article key={i} className={i === s.active ? "up" : ""}>
+            <div className="top">
+              <strong>
+                {i === s.active ? "▸ " : ""}
+                {p.name}
+              </strong>
+              {i === s.active && !over && s.status === "active" && (
+                <small>{t("THROWING", "NA POTEZU")}</small>
+              )}
+            </div>
+            <div className="digits">{p.score}</div>
+            <div className="metrics">
+              <b>
+                SET {p.sets}/{s.sets}
+              </b>
+              <b>
+                LEG {p.legs}/{s.legs}
+              </b>
+              {!minimal && (
+                <>
+                  <b>AVG {p.average?.toFixed(1) ?? "—"}</b>
+                  {p.f9 != null && <b>F9 {p.f9.toFixed(1)}</b>}
+                  {p.co != null && <b>CO {p.co.toFixed(0)}%</b>}
+                </>
+              )}
+            </div>
+            {detail && (
+              <div className="metrics">
+                <b>100+ {p.tons ?? "—"}</b>
+                <b>140+ {p.big ?? "—"}</b>
+                <b>180 {p.maxima ?? "—"}</b>
+                <b>CO ↑ {p.highest ?? "—"}</b>
+              </div>
+            )}
+          </article>
+        ))}
+      </section>
+      <footer>
+        {over || s.status !== "active" ? (
+          <h1>{note}</h1>
+        ) : (
+          <>
+            <div className="visit">
+              <div className="caption">
+                {note || t("VISIT", "RUNDA")} <b>{s.total}</b>
+                {s.previous && (
+                  <span>
+                    {" "}
+                    · {t("LAST", "PRETHODNA")} {s.previous.total}
+                  </span>
+                )}
+              </div>
+              <div className="tiles">
+                {[0, 1, 2].map((i) => (
+                  <strong
+                    key={i}
+                    className={
+                      s.darts[i] ? "hit" : s.darts.length === i ? "next" : ""
+                    }
+                  >
+                    {s.darts[i] || "—"}
+                  </strong>
+                ))}
+              </div>
+            </div>
+            {route.length > 0 && pref.route !== false && (
+              <div className="route">
+                <div className="caption">CHECKOUT</div>
+                <div className="tiles">
+                  {route.map((label, i) => (
+                    <strong
+                      key={i}
+                      style={{
+                        background: colors[route.indexOf(label)],
+                        color: "#081218",
+                      }}
+                    >
+                      <small>{i + 1}</small>
+                      {label}
+                    </strong>
+                  ))}
+                </div>
+              </div>
+            )}
+            {board && <Board route={route} />}
+          </>
+        )}
+      </footer>
+    </main>
+  );
+}
+function Display() {
+  const [data, set] = useState<Screen>({}),
+    [last, seen] = useState(0),
+    [online, status] = useState(false);
+  useEffect(() => {
+    let stop = false,
+      socket: WebSocket | undefined,
+      timer: number,
+      watch: number,
+      backoff = 500;
+    const again = (ms: number) => {
+      clearTimeout(timer);
+      if (!stop) timer = window.setTimeout(connect, ms);
+    };
+    function receive(d: Screen) {
+      if (stop) return;
+      if (d.revoked) {
+        set({});
+        socket?.close();
+        again(150);
+        return;
+      }
+      set(d);
+      seen(Date.now());
+      status(true);
+      clearTimeout(watch);
+      watch = window.setTimeout(() => {
+        status(false);
+        socket?.close();
+        again(300);
+      }, 13000);
+    }
+    async function connect() {
+      if (stop) return;
+      try {
+        let res = await request("screen");
+        if (stop) return;
+        if (res.revoked) res = await request("displays", {});
+        if (stop) return;
+        receive(res);
+        if (!window.WebSocket) {
+          again(1500);
+          return;
+        }
+        socket = new WebSocket(
+          location.origin.replace(/^http/, "ws") + api + "ws/display",
+        );
+        socket.onmessage = (e) => {
+          backoff = 500;
+          receive(JSON.parse(e.data));
+        };
+        socket.onclose = () => {
+          if (!stop) {
+            status(false);
+            again(backoff + Math.random() * 300);
+            backoff = Math.min(5000, backoff * 2);
+          }
+        };
+      } catch {
+        status(false);
+        again(2000);
+      }
+    }
+    connect();
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+      clearTimeout(watch);
+      socket?.close();
+    };
+  }, []);
+  const url = location.origin + "/darts/?controller#" + data.code;
+  return (
+    <div
+      onDoubleClick={() =>
+        document.documentElement.requestFullscreen?.().catch(() => {})
+      }
+    >
+      {data.state ? (
+        <Score s={data.state} pref={data.settings} online={online} />
+      ) : (
+        <main className="pair">
+          <Logo />
+          {data.code && (
+            <>
+              <QRCodeSVG
+                size={224}
+                style={{
+                  width: "31vmin",
+                  height: "31vmin",
+                  padding: "1.5vmin",
+                  background: "white",
+                  borderRadius: "2vmin",
+                }}
+                value={url}
+              />
+              <h1>
+                {data.code.slice(0, 3)} {data.code.slice(3)}
+              </h1>
+              <div>Connect to TV · Poveži TV</div>
+              <span>{location.host}/darts/?controller</span>
+            </>
+          )}
+        </main>
+      )}
+      {!online && (
+        <aside>
+          Reconnecting · Povezivanje…{" "}
+          {last ? new Date(last).toLocaleTimeString() : ""}
+        </aside>
+      )}
+    </div>
+  );
+}
+function Controller() {
+  const [games, list] = useState<Game[]>([]),
+    [s, select] = useState<Game>(),
+    [code, type] = useState(location.hash.slice(1)),
+    [login, ready] = useState(false),
+    [busy, lock] = useState(false),
+    [err, error] = useState(""),
+    [names, edit] = useState("Ana, Marko"),
+    [m, multi] = useState(1),
+    [screens, show] = useState<{ id: string; settings: Settings }[]>([]);
+  async function load() {
+    const rows = await request("matches");
+    list(rows);
+    show(await request("displays"));
+    ready(true);
+    select(
+      (old) => rows.find((r: Game) => r.matchId === old?.matchId) ?? rows[0],
+    );
+  }
+  useEffect(() => {
+    history.replaceState(null, "", location.pathname + location.search);
+    load().catch(() => ready(false));
+  }, []);
+  async function run(fn: () => Promise<any>) {
+    if (busy) return;
+    lock(true);
+    error("");
+    try {
+      await fn();
+      await load();
+    } catch (e) {
+      error(String(e));
+      await load().catch(() => ready(false));
+    } finally {
+      lock(false);
+    }
+  }
+  function move(kind: string, value = 0, multiplier = 1) {
+    run(async () => {
+      select(
+        await request("matches/" + s!.matchId + "/events", {
+          base: s!.revision,
+          op: uuid(),
+          action: { kind, value, multiplier },
+        }),
+      );
+      multi(1);
+    });
+  }
+  return (
+    <main className="controller">
+      <Logo />
+      <p role="alert">{err}</p>
+      <fieldset disabled={busy}>
+        {!login ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const f = new FormData(e.currentTarget);
+              const method = (e.nativeEvent as SubmitEvent).submitter?.id;
+              run(() => request("auth/" + method, Object.fromEntries(f)));
+            }}
+          >
+            <h2>Controller · Kontroler</h2>
+            <input required placeholder="Username / Ime" name="name" />
+            <input
+              required
+              name="password"
+              type="password"
+              minLength={12}
+              placeholder="Password / Lozinka (12+)"
+            />
+            <button id="login">Sign in</button>
+            <button id="register">Register</button>
+          </form>
+        ) : (
+          <>
+            <input
+              value={names}
+              onChange={(e) => edit(e.target.value)}
+              aria-label="Players"
+            />
+            <button
+              onClick={() =>
+                run(async () =>
+                  select(await request("matches", { names: names.split(",") })),
+                )
+              }
+            >
+              + 501
+            </button>
+            {s && (
+              <>
+                <select
+                  aria-label="Match"
+                  value={s.matchId}
+                  onChange={(e) =>
+                    select(games.find((g) => g.matchId === e.target.value))
+                  }
+                >
+                  {games.map((g) => (
+                    <option key={g.matchId} value={g.matchId}>
+                      {g.players.map((p) => p.name).join(" / ")} · {g.revision}{" "}
+                      · {g.matchId.slice(0, 5)}
+                    </option>
+                  ))}
+                </select>
+                <div>
+                  <input
+                    placeholder="TV code"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={code}
+                    onChange={(e) => type(e.target.value)}
+                  />
+                  <button
+                    onClick={() =>
+                      run(() => request("displays/pair/" + s.matchId, { code }))
+                    }
+                  >
+                    Connect to TV
+                  </button>
+                </div>
+                {screens.map((d) => (
+                  <div key={d.id}>
+                    TV {d.id.slice(0, 5)}
+                    <select
+                      aria-label="Display mode"
+                      value={d.settings.mode ?? "checkout"}
+                      onChange={(e) =>
+                        run(() =>
+                          request(
+                            "displays/" + d.id + "/" + s.matchId,
+                            { ...d.settings, mode: e.target.value },
+                            "PUT",
+                          ),
+                        )
+                      }
+                    >
+                      {[
+                        "checkout",
+                        "classic",
+                        "minimal",
+                        "statistics",
+                        "tournament",
+                      ].map((x) => (
+                        <option key={x}>{x}</option>
+                      ))}
+                    </select>
+                    <button
+                      onClick={() =>
+                        run(() =>
+                          request(
+                            "displays/" + d.id + "/" + s.matchId,
+                            d.settings,
+                            "PUT",
+                          ),
+                        )
+                      }
+                    >
+                      Show match
+                    </button>
+                    <button
+                      onClick={() =>
+                        run(() =>
+                          request("displays/" + d.id, undefined, "DELETE"),
+                        )
+                      }
+                    >
+                      Disconnect
+                    </button>
+                  </div>
+                ))}
+                <h2>
+                  {s.players.map((p, i) => (
+                    <span key={i} className={s.active === i ? "green" : ""}>
+                      {" "}
+                      {p.name} {p.score}{" "}
+                    </span>
+                  ))}
+                </h2>
+                <p>
+                  {s.status} · {s.darts.join(" ")} · {s.checkout.join(" → ")}
+                </p>
+                {["Single", "Double", "Triple"].map((label, i) => (
+                  <button
+                    key={i}
+                    className={m === i + 1 ? "hit" : ""}
+                    onClick={() => multi(i + 1)}
+                  >
+                    {label}
+                  </button>
+                ))}
+                <div className="pad">
+                  {Array.from({ length: 20 }, (_, i) => (
+                    <button key={i} onClick={() => move("dart", i + 1, m)}>
+                      {i + 1}
+                    </button>
+                  ))}
+                </div>
+                <button onClick={() => move("dart", 0)}>Miss</button>
+                <button onClick={() => move("dart", 25)}>25</button>
+                <button onClick={() => move("dart", 25, 2)}>Bull</button>
+                <button onClick={() => move("undo")}>Undo</button>
+                <button
+                  onClick={() =>
+                    move(s.status === "paused" ? "resume" : "pause")
+                  }
+                >
+                  {s.status === "paused" ? "Resume" : "Pause"}
+                </button>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    move(
+                      "visit",
+                      Number(new FormData(e.currentTarget).get("total")),
+                    );
+                  }}
+                >
+                  <input
+                    name="total"
+                    type="number"
+                    min="0"
+                    max="180"
+                    required
+                  />
+                  <button>Visit</button>
+                </form>
+              </>
+            )}
+          </>
+        )}
+      </fieldset>
+    </main>
+  );
+}
+function uuid() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 15) | 64;
+  bytes[8] = (bytes[8] & 63) | 128;
+  return Array.from(
+    bytes,
+    (v, i) =>
+      ([4, 6, 8, 10].includes(i) ? "-" : "") + v.toString(16).padStart(2, "0"),
+  ).join("");
+}
+createRoot(document.getElementById("root")!).render(
+  location.search.includes("controller") ? <Controller /> : <Display />,
+);
