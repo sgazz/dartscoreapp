@@ -154,6 +154,9 @@ final class MatchHistoryStore: ObservableObject {
         )
         matches.insert(record, at: 0)
         save()
+        if status == .completed {
+            MiniHub.shared.enqueueResult(record, id: record.id, kind: "matches")
+        }
     }
 
     func clear() {

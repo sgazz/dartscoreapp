@@ -103,7 +103,10 @@ nonisolated struct ModeResult: Codable, Identifiable {
 
 @MainActor
 final class ModeResults: ObservableObject {
-    static let shared = ModeResults()
+    static let shared = ModeResults(onCompletion: { result in
+        MiniHub.shared.enqueueResult(result, id: result.id, kind: "modeResults")
+    })
+    private let onCompletion: ((ModeResult) -> Void)?
     @Published private(set) var entries: [ModeResult] = []
     @Published private(set) var syncLimited = false
     @Published private(set) var storageError = false
@@ -121,7 +124,9 @@ final class ModeResults: ObservableObject {
         var localIDs: Set<UUID>
     }
 
-    init(defaults: UserDefaults = .standard, cloud: NSUbiquitousKeyValueStore? = .default) {
+    init(defaults: UserDefaults = .standard, cloud: NSUbiquitousKeyValueStore? = .default,
+         onCompletion: ((ModeResult) -> Void)? = nil) {
+        self.onCompletion = onCompletion
         self.defaults = defaults
         self.cloud = cloud
         let writer = defaults.string(forKey: prefix) ?? UUID().uuidString
@@ -147,7 +152,11 @@ final class ModeResults: ObservableObject {
         if !localIDs.isEmpty { publish() }
     }
 
-    func add(_ result: ModeResult) { merge([result]) }
+    func add(_ result: ModeResult) {
+        let fresh = !known.contains(result.id)
+        merge([result])
+        if fresh, !storageError, known.contains(result.id) { onCompletion?(result) }
+    }
 
     func merge(_ incoming: [ModeResult], local: Bool = true) {
         guard !storageError else { return }

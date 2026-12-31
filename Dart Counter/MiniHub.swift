@@ -2,6 +2,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 import Combine
 import Security
+#if os(iOS)
+import BackgroundTasks
+#endif
 import CryptoKit
 
 private final class HubRedirectPolicy: NSObject, URLSessionTaskDelegate {
@@ -21,8 +24,10 @@ private enum HubSecret {
 
     static func save(_ token: String?, for account: String) throws {
         var item = key(account)
-        SecItemDelete(item as CFDictionary)
-        guard let token else { return }
+        guard let token else { SecItemDelete(item as CFDictionary); return }
+        let update = SecItemUpdate(item as CFDictionary, [kSecValueData as String: Data(token.utf8)] as CFDictionary)
+        if update == errSecSuccess { return }
+        guard update == errSecItemNotFound else { throw URLError(.cannotWriteToFile) }
         item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         item[kSecValueData as String] = Data(token.utf8)
         guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw URLError(.cannotCreateFile) }
@@ -73,11 +78,15 @@ final class MiniHub: ObservableObject {
     @Published var lastSync: Date?
     @Published var automatic = false
     private var syncTask: Task<Void, Never>?
+    private var reconnect: Task<Void, Never>?
+    private var reconnectDelay = 20
+    var hasConsent: Bool { UserDefaults.standard.string(forKey: Self.optIn) != nil }
+    private var foreground = true
     private var accountID = ""
     private var replicaFile: URL?
     private enum SyncFailure: Error { case stale }
 
-    private func openReplica() throws {
+    private func replicaURL(_ accountID: String) throws -> URL {
         guard UUID(uuidString: accountID) != nil else { throw URLError(.userAuthenticationRequired) }
         let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
         let key = SHA256.hash(data: Data((server + "|" + accountID).utf8)).map { String(format: "%02x", $0) }.joined()
@@ -86,11 +95,56 @@ final class MiniHub: ObservableObject {
         var flags = URLResourceValues()
         flags.isExcludedFromBackup = true
         try folder.setResourceValues(flags)
-        let file = folder.appendingPathComponent(key + ".json")
-        let loaded = FileManager.default.fileExists(atPath: file.path)
+        return folder.appendingPathComponent(key + ".json")
+    }
+
+    private func loadReplica(_ file: URL) throws -> HubReplica {
+        FileManager.default.fileExists(atPath: file.path)
             ? try JSONDecoder().decode(HubReplica.self, from: Data(contentsOf: file)) : HubReplica()
-        replica = loaded
+    }
+
+    private func openReplica() throws {
+        let file = try replicaURL(accountID)
+        replica = try loadReplica(file)
         replicaFile = file
+        shareResults = UserDefaults.standard.string(forKey: Self.resultsOptIn) == consentKey
+    }
+
+    private static let resultsOptIn = "hub.futureResults.v1"
+    @Published private(set) var shareResults = false
+
+    func setSharing(_ enabled: Bool) {
+        shareResults = enabled && automatic && connected
+        if shareResults {
+            UserDefaults.standard.set(consentKey, forKey: Self.resultsOptIn)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.resultsOptIn)
+        }
+    }
+
+    // Called only at completion, never from a history reload, cloud merge or restore.
+    func enqueueResult<T: Encodable>(_ item: T, id: UUID, kind: String) {
+        let defaults = UserDefaults.standard
+        guard let scope = defaults.string(forKey: Self.resultsOptIn),
+              defaults.string(forKey: Self.optIn) == scope,
+              let uid = defaults.string(forKey: "hub.account." + credential),
+              Self.consentScope(server: server, name: name, account: uid) == scope else { return }
+        do {
+            let bytes = try JSONEncoder().encode(item)
+            let data = try HubReplica.canonical(JSONSerialization.jsonObject(with: bytes))
+            if connected {
+                guard accountID == uid else { throw URLError(.userAuthenticationRequired) }
+                var next = replica
+                next.observe(kind, id, data)
+                try persist(next)
+            } else {
+                // A cold offline launch has no network session. Keep this queue out of the UI.
+                let file = try replicaURL(uid)
+                var next = try loadReplica(file)
+                next.observe(kind, id, data)
+                try JSONEncoder().encode(next).write(to: file, options: .atomic)
+            }
+        } catch { status = error.localizedDescription }
     }
 
     private func persist(_ next: HubReplica) throws {
@@ -178,10 +232,101 @@ final class MiniHub: ObservableObject {
         lastSync = Date()
     }
 
+    static let refreshID = "Gazza.Dart-Counter.minihub.refresh"
+    private static let optIn = "hub.background.v1"
+    @Published var schedulingError = ""
+    private var consentKey: String {
+        Self.consentScope(server: server, name: name, account: accountID)
+    }
+
+    static func consentScope(server: String, name: String, account: String) -> String {
+        let scope = [server, name, account].map { String($0.utf8.count) + ":" + $0 }.joined()
+        return SHA256.hash(data: Data(scope.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
     func schedule(_ enabled: Bool) {
+        reconnect?.cancel()
+        reconnect = nil
         syncTask?.cancel()
-        automatic = enabled
-        guard enabled else { return }
+        syncTask = nil
+        automatic = enabled && connected && replicaFile != nil
+        if automatic {
+            UserDefaults.standard.set(consentKey, forKey: Self.optIn)
+            startLoop()
+        } else {
+            setSharing(false)
+            UserDefaults.standard.removeObject(forKey: Self.optIn)
+        }
+        planRefresh()
+    }
+
+    private func planRefresh() {
+        schedulingError = ""
+        #if os(iOS)
+        BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: Self.refreshID)
+        guard UserDefaults.standard.string(forKey: Self.optIn) != nil else { return }
+        let request = BGAppRefreshTaskRequest(identifier: Self.refreshID)
+        request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
+        do { try BGTaskScheduler.shared.submit(request) }
+        catch { schedulingError = error.localizedDescription }
+        #endif
+    }
+
+    func enterBackground() {
+        #if os(iOS)
+        foreground = false
+        reconnect?.cancel()
+        reconnect = nil
+        syncTask?.cancel()
+        syncTask = nil
+        planRefresh()
+        #endif
+    }
+
+    private func retryLater() {
+        guard foreground, hasConsent, reconnect == nil else { return }
+        reconnect = Task {
+            try? await Task.sleep(for: .seconds(reconnectDelay))
+            guard !Task.isCancelled else { return }
+            reconnect = nil
+            reconnectDelay = min(reconnectDelay * 2, 300)
+            await resumeSync(background: false)
+        }
+    }
+
+    func resumeSync(background: Bool) async {
+        if !background { foreground = true }
+        guard let consent = UserDefaults.standard.string(forKey: Self.optIn) else { return }
+        if background { planRefresh() }
+        guard !busy else {
+            if !background { retryLater() }
+            return
+        }
+        busy = true
+        defer { busy = false }
+        do {
+            if !connected {
+                accountID = UserDefaults.standard.string(forKey: "hub.account." + credential) ?? ""
+                guard consent == consentKey, UUID(uuidString: accountID) != nil else { return }
+                try await login("", register: false, restoring: true)
+            }
+            guard consent == consentKey, replicaFile != nil else { return }
+            automatic = true
+            reconnectDelay = 20
+            if background {
+                try await sync()
+                status = outcome
+            } else if foreground {
+                startLoop()
+            }
+        } catch {
+            status = error.localizedDescription
+            if !background { retryLater() }
+        }
+    }
+
+    private func startLoop() {
+        guard syncTask == nil else { return }
         syncTask = Task {
             var delay = 20
             while !Task.isCancelled && connected && automatic {
@@ -192,7 +337,7 @@ final class MiniHub: ObservableObject {
                         status = outcome
                         delay = 20
                     } catch {
-                        status = error.localizedDescription
+                        if !Task.isCancelled { status = error.localizedDescription }
                         delay = min(delay * 2, 300)
                     }
                     busy = false
@@ -267,9 +412,15 @@ final class MiniHub: ObservableObject {
         }
     }
 
+    func statistics(days: Int) async throws -> [HubReport] {
+        guard connected else { throw URLError(.userAuthenticationRequired) }
+        let data = try await request("statistics/modes", query: [URLQueryItem(name: "days", value: String(days))])
+        return try JSONDecoder().decode([HubReport].self, from: data)
+    }
+
     func test() async throws { _ = try await request("health") }
 
-    func login(_ password: String, register: Bool) async throws {
+    func login(_ password: String, register: Bool, restoring: Bool = false) async throws {
         if password.isEmpty && !register {
             try await renew()
         } else {
@@ -283,8 +434,15 @@ final class MiniHub: ObservableObject {
         let mirrorKey = "hub.mirror." + credential + "|" + sessionID
         mirror = UUID(uuidString: UserDefaults.standard.string(forKey: mirrorKey) ?? "") ?? UUID()
         UserDefaults.standard.set(mirror.uuidString, forKey: mirrorKey)
-        try openReplica()
-        try await reloadDisplays()
+        do { try openReplica() }
+        catch { connected = false; access = ""; throw error }
+        if restoring {
+            try? await reloadDisplays()
+        } else {
+            if UserDefaults.standard.string(forKey: Self.optIn) == consentKey { schedule(true) }
+            else { schedule(false) }
+            try await reloadDisplays()
+        }
     }
 
     func logout() async throws {
@@ -426,6 +584,7 @@ struct HubSettings: View {
     @State private var password = ""
     @State private var code = ""
     @State private var confirm = false
+    @State private var askSharing = false
     @State private var importing = false
     @State private var exporting = false
     @State private var file: BackupDocument?
@@ -439,6 +598,9 @@ struct HubSettings: View {
                     TextField("Korisničko ime", text: $hub.name).disabled(hub.connected)
                     if !hub.connected {
                         SecureField("Lozinka (12+)", text: $password)
+                        if hub.hasConsent {
+                            Button("Isključi pozadinsku sinhronizaciju") { hub.schedule(false) }
+                        }
                         Button("Prijava") { signIn(false) }
                         Button("Registracija") { signIn(true) }
                     } else {
@@ -447,6 +609,7 @@ struct HubSettings: View {
                     Text(hub.status).font(.callout)
                 }
                 if hub.connected {
+                    NavigationLink("MiniHub statistika") { HubStatistics(hub: hub) }
                     Section("Sinhronizacija") {
                         Text("Sinhronizuje samo MiniHub kopiju. Lokalni podaci i iCloud ostaju nepromenjeni.")
                         Text(hub.name + " · " + hub.server)
@@ -489,8 +652,19 @@ struct HubSettings: View {
                             file = nil
                         }
                         Text("Izvoz sadrži poslednje sinhronizovane zapise. Datoteka nije šifrovana.")
-                        if !hub.automatic { Button("Automatski tokom sesije") { hub.schedule(true) } }
+                        if !hub.automatic { Button("Uključi pozadinsku sinhronizaciju") { hub.schedule(true) } }
                         if hub.automatic { Button("Zaustavi") { hub.schedule(false) } }
+                        if hub.automatic {
+                            Toggle("Šalji nove rezultate", isOn: Binding(get: { hub.shareResults }, set: { value in
+                                if value { askSharing = true } else { hub.setSharing(false) }
+                            }))
+                            .confirmationDialog("Slati buduće završene partije, imena igrača i statistiku na nalog \(hub.name) · \(hub.server)?", isPresented: $askSharing, titleVisibility: .visible) {
+                                Button("Uključi slanje") { hub.setSharing(true) }
+                                Button("Otkaži", role: .cancel) {}
+                            }
+                        }
+                        Text("Bez slanja novih rezultata prenose se samo MiniHub izmene. Prethodna istorija se ne šalje automatski.")
+                        if !hub.schedulingError.isEmpty { Text(hub.schedulingError).foregroundStyle(.orange) }
                         Text("Na čekanju: \(hub.queueCount)")
                         if let last = hub.lastSync { Text(last.formatted()) }
                     }

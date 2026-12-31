@@ -2,6 +2,8 @@ import SwiftUI
 
 @main
 struct Dart_CounterApp: App {
+    @Environment(\.scenePhase) private var phase
+
     init() {
         ICloudSync.shared.start()
         _ = ModeResults.shared
@@ -20,6 +22,15 @@ struct Dart_CounterApp: App {
             ContentView()
             #endif
         }
+        .onChange(of: phase, initial: true) { _, value in
+            if value == .active { Task { await MiniHub.shared.resumeSync(background: false) } }
+            if value == .background { MiniHub.shared.enterBackground() }
+        }
+        #if os(iOS)
+        .backgroundTask(.appRefresh("Gazza.Dart-Counter.minihub.refresh")) {
+            await MiniHub.shared.resumeSync(background: true)
+        }
+        #endif
         #if os(macOS)
         .defaultSize(width: 1240, height: 820)
         .windowResizability(.contentMinSize)
