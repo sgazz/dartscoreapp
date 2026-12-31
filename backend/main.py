@@ -918,6 +918,15 @@ class Mirror(BaseModel):
     winner: int | None = None
 
 
+class TVPerformance(BaseModel):
+    darts: int = Field(ge=0)
+    hits: int = Field(ge=0)
+    marks: int = Field(ge=0)
+    eliminations: int = Field(ge=0)
+    best: int = Field(ge=0, le=180)
+    count: int = Field(ge=0)
+
+
 class ModeFrame(BaseModel):
     mode: Literal[
         "Highscore",
@@ -937,6 +946,7 @@ class ModeFrame(BaseModel):
     darts: int = 0
     total: int = 0
     value: int = 0
+    performance: list[TVPerformance] | None = Field(None, max_length=4)
     marks: list[list[int]] = Field(default_factory=list, max_length=4)
     rounds: list[list[list[str]]] = Field(default_factory=list, max_length=6)
 
@@ -945,6 +955,9 @@ def mode_state(b):
     from .game import ROUTES
 
     check(len(b.names) == len(b.scores) and b.active < len(b.names))
+    if b.performance is not None:
+        check(len(b.performance) == len(b.names))
+        check(all(p.hits <= p.darts for p in b.performance))
     check(b.winner is None or 0 <= b.winner < len(b.names))
     check(all(len(n) <= 100 for n in b.names) and all(len(row) <= 7 for row in b.marks))
     check(

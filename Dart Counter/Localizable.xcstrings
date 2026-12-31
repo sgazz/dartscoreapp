@@ -1,216 +1,6 @@
 {
   "sourceLanguage" : "sr",
   "strings" : {
-    "Sinhronizacija" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Synchronization"
-          }
-        }
-      }
-    },
-    "Dodaje nove profile, mečeve i treninge u oba smera. Ne prenosi izmene ni brisanja. iCloud ostaje aktivan." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Adds new profiles, matches and training results in both directions. Edits and deletions stay local to each sync system. iCloud remains enabled."
-          }
-        }
-      }
-    },
-    "Sinhronizuj" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sync now"
-          }
-        }
-      }
-    },
-    "Podeliti podatke sa ovim nalogom?" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Share data with this account?"
-          }
-        }
-      }
-    },
-    "Automatski tokom sesije" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Automatically during this session"
-          }
-        }
-      }
-    },
-    "Zaustavi" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Stop"
-          }
-        }
-      }
-    },
-    "Na čekanju: %lld" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pending: %lld"
-          }
-        }
-      }
-    },
-    "Poveži TV" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Connect to TV"
-          }
-        }
-      }
-    },
-    "Proveri vezu" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Test connection"
-          }
-        }
-      }
-    },
-    "Korisničko ime" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Username"
-          }
-        }
-      }
-    },
-    "Lozinka (12+)" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Password (12+)"
-          }
-        }
-      }
-    },
-    "Prijava" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign in"
-          }
-        }
-      }
-    },
-    "Odjava" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sign out"
-          }
-        }
-      }
-    },
-    "Registracija" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Register"
-          }
-        }
-      }
-    },
-    "Upareni TV prikazuje naredne partije do prekida veze." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paired TVs show subsequent games until disconnected."
-          }
-        }
-      }
-    },
-    "TV kod" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "TV code"
-          }
-        }
-      }
-    },
-    "Prekini vezu · %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disconnect · %@"
-          }
-        }
-      }
-    },
-    "Prikaz" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Display"
-          }
-        }
-      }
-    },
-    "Jezik" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Language"
-          }
-        }
-      }
-    },
-    "Primeni" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Apply"
-          }
-        }
-      }
-    },
-    "Uspešno" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Success"
-          }
-        }
-      }
-    },
     "" : {
 
     },
@@ -293,6 +83,18 @@
         }
       }
     },
+    "%lld / %lld" : {
+      "comment" : "A caption showing the number of successful hits and the total number of attempts for a specific target.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "sr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$lld / %2$lld"
+          }
+        }
+      }
+    },
     "%lld bačenih strelica" : {
       "localizations" : {
         "en" : {
@@ -302,6 +104,10 @@
           }
         }
       }
+    },
+    "%lld dana" : {
+      "comment" : "A picker allowing users to select the number of days over which to view MiniHub statistics.",
+      "isCommentAutoGenerated" : true
     },
     "%lld eliminacija" : {
       "extractionState" : "manual",
@@ -442,6 +248,18 @@
           }
         }
       }
+    },
+    "%lld%%" : {
+      "comment" : "A label displaying the success rate of a target in a hub report. The value is a percentage, e.g. \"50%\"",
+      "isCommentAutoGenerated" : true
+    },
+    "+1" : {
+      "comment" : "A button that adds one to the current value.",
+      "isCommentAutoGenerated" : true
+    },
+    "−1" : {
+      "comment" : "A button that decrements the value by 1.",
+      "isCommentAutoGenerated" : true
     },
     "1 leg" : {
       "localizations" : {
@@ -787,6 +605,9 @@
         }
       }
     },
+    "Animacije" : {
+
+    },
     "Around" : {
       "localizations" : {
         "en" : {
@@ -803,6 +624,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Automatic Size"
+          }
+        }
+      }
+    },
+    "Automatski tokom sesije" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatically during this session"
           }
         }
       }
@@ -943,6 +775,9 @@
           }
         }
       }
+    },
+    "Bez slanja novih rezultata prenose se samo MiniHub izmene. Prethodna istorija se ne šalje automatski." : {
+
     },
     "Bob’s 27" : {
       "localizations" : {
@@ -1336,6 +1171,10 @@
         }
       }
     },
+    "Crveno ispod 40% · narandžasto 40–69% · zeleno od 70%" : {
+      "comment" : "A description of the color coding for the success rate of targets.",
+      "isCommentAutoGenerated" : true
+    },
     "CSV statistika" : {
       "localizations" : {
         "en" : {
@@ -1664,6 +1503,17 @@
         }
       }
     },
+    "Dodaje nove profile, mečeve i treninge u oba smera. Ne prenosi izmene ni brisanja. iCloud ostaje aktivan." : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adds new profiles, matches and training results in both directions. Edits and deletions stay local to each sync system. iCloud remains enabled."
+          }
+        }
+      }
+    },
     "Dodati nove nastupe? Postojeći zapisi ostaju nepromenjeni." : {
       "localizations" : {
         "en" : {
@@ -1834,6 +1684,10 @@
           }
         }
       }
+    },
+    "English" : {
+      "comment" : "The name of the English language.",
+      "isCommentAutoGenerated" : true
     },
     "Fajl može da se uveze u Dart Counter" : {
       "localizations" : {
@@ -2085,6 +1939,9 @@
         }
       }
     },
+    "Grafički Checkout" : {
+
+    },
     "Greška pri čuvanju" : {
       "localizations" : {
         "en" : {
@@ -2237,6 +2094,10 @@
           }
         }
       }
+    },
+    "https://…" : {
+      "comment" : "A placeholder URL for the Hub server.",
+      "isCommentAutoGenerated" : true
     },
     "iCloud je ograničen. Cela istorija ostaje na ovom uređaju." : {
       "extractionState" : "manual",
@@ -2407,6 +2268,9 @@
         }
       }
     },
+    "Isključi pozadinsku sinhronizaciju" : {
+
+    },
     "Istorija" : {
       "localizations" : {
         "en" : {
@@ -2446,6 +2310,9 @@
           }
         }
       }
+    },
+    "Izaberi DartScore rezervnu kopiju" : {
+
     },
     "Izaberi fotografiju" : {
       "localizations" : {
@@ -2570,6 +2437,10 @@
         }
       }
     },
+    "Izmeni MiniHub profil" : {
+      "comment" : "A button that updates the name of a MiniHub profile.",
+      "isCommentAutoGenerated" : true
+    },
     "Izvezi karijeru" : {
       "localizations" : {
         "en" : {
@@ -2579,6 +2450,9 @@
           }
         }
       }
+    },
+    "Izvezi MiniHub kopiju" : {
+
     },
     "Izvor rezultata" : {
       "localizations" : {
@@ -2621,6 +2495,9 @@
         }
       }
     },
+    "Izvoz sadrži poslednje sinhronizovane zapise. Datoteka nije šifrovana." : {
+
+    },
     "Jača boja označava više pogodaka." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2638,6 +2515,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "A visit can score at most 180."
+          }
+        }
+      }
+    },
+    "Jezik" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Language"
           }
         }
       }
@@ -2763,6 +2650,10 @@
         }
       }
     },
+    "Konflikt" : {
+      "comment" : "A label for a conflict.",
+      "isCommentAutoGenerated" : true
+    },
     "Kontrole imaju minimalnu visinu od 44 pt i opisne oznake za čitač ekrana." : {
       "localizations" : {
         "en" : {
@@ -2789,6 +2680,19 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Includes profiles, history, careers, attachments, settings, saved match and cup. The file is unencrypted. Keep it in a secure location."
+          }
+        }
+      }
+    },
+    "Kopiraj i sinhronizuj" : {
+
+    },
+    "Korisničko ime" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Username"
           }
         }
       }
@@ -2952,6 +2856,16 @@
         }
       }
     },
+    "Lozinka (12+)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Password (12+)"
+          }
+        }
+      }
+    },
     "Maksimalan rezultat runde je 180." : {
       "localizations" : {
         "en" : {
@@ -2961,6 +2875,16 @@
           }
         }
       }
+    },
+    "Mapa pogodaka" : {
+      "comment" : "A section that displays a map of hits.",
+      "isCommentAutoGenerated" : true
+    },
+    "Mapa pogodaka · X01" : {
+
+    },
+    "Margina · %lld%%" : {
+
     },
     "Match status" : {
       "comment" : "A label for filtering matches by their status.",
@@ -3108,6 +3032,18 @@
         }
       }
     },
+    "MiniHub" : {
+      "comment" : "A section for configuring the MiniHub.",
+      "isCommentAutoGenerated" : true
+    },
+    "MiniHub · rev. %lld" : {
+      "comment" : "A section with the MiniHub revision number and the preview of the replica's value.",
+      "isCommentAutoGenerated" : true
+    },
+    "MiniHub statistika" : {
+      "comment" : "The title of a screen that shows statistics from a MiniHub.",
+      "isCommentAutoGenerated" : true
+    },
     "Miss" : {
       "localizations" : {
         "en" : {
@@ -3169,6 +3105,20 @@
         }
       }
     },
+    "Na čekanju" : {
+      "comment" : "A label for a pending change.",
+      "isCommentAutoGenerated" : true
+    },
+    "Na čekanju: %lld" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pending: %lld"
+          }
+        }
+      }
+    },
     "Na potezu" : {
       "localizations" : {
         "en" : {
@@ -3188,6 +3138,9 @@
           }
         }
       }
+    },
+    "Na TV ekranu pritisni dugme za zvuk da pregledač dozvoli reprodukciju." : {
+
     },
     "Način unosa" : {
       "localizations" : {
@@ -3506,6 +3459,10 @@
         }
       }
     },
+    "Nema zabeleženih pogodaka za izabrani prsten." : {
+      "comment" : "A message displayed when there are no hits for the selected ring.",
+      "isCommentAutoGenerated" : true
+    },
     "Nema zabeleženih pogodaka." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3516,6 +3473,10 @@
           }
         }
       }
+    },
+    "Nema završenih igara na MiniHubu za ovaj period." : {
+      "comment" : "A message displayed when there are no completed games on MiniHub for the current period.",
+      "isCommentAutoGenerated" : true
     },
     "Nema završenih nastupa." : {
       "localizations" : {
@@ -3772,6 +3733,10 @@
         }
       }
     },
+    "Novo ime" : {
+      "comment" : "A label for entering a new name.",
+      "isCommentAutoGenerated" : true
+    },
     "Obrisati kompletnu istoriju?" : {
       "localizations" : {
         "en" : {
@@ -3810,6 +3775,10 @@
           }
         }
       }
+    },
+    "Obrisati samo MiniHub kopiju pri sledećoj sinhronizaciji?" : {
+      "comment" : "A confirmation dialog that asks the user to delete only the MiniHub version before the next synchronization.",
+      "isCommentAutoGenerated" : true
     },
     "Obriši" : {
       "localizations" : {
@@ -3850,6 +3819,10 @@
           }
         }
       }
+    },
+    "Obriši sa MiniHuba" : {
+      "comment" : "A button that deletes a record from the MiniHub.",
+      "isCommentAutoGenerated" : true
     },
     "Obriši trenutni kup" : {
       "localizations" : {
@@ -3902,6 +3875,16 @@
         }
       }
     },
+    "Odjava" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign out"
+          }
+        }
+      }
+    },
     "Opponent" : {
       "comment" : "A filter for selecting an opponent in the statistics view.",
       "extractionState" : "manual",
@@ -3930,6 +3913,13 @@
           }
         }
       }
+    },
+    "Osveži" : {
+      "comment" : "A button that refreshes the current view.",
+      "isCommentAutoGenerated" : true
+    },
+    "Osveži listu ekrana" : {
+
     },
     "Osvojeni kupovi" : {
       "extractionState" : "manual",
@@ -4000,6 +3990,10 @@
         }
       }
     },
+    "Partija" : {
+      "comment" : "Label for the x-axis in the trend chart.",
+      "isCommentAutoGenerated" : true
+    },
     "Partija je prekinuta" : {
       "localizations" : {
         "en" : {
@@ -4009,6 +4003,10 @@
           }
         }
       }
+    },
+    "Partije" : {
+      "comment" : "A label for the number of games played.",
+      "isCommentAutoGenerated" : true
     },
     "Past month" : {
       "comment" : "A label for the \"Past month\" option in the statistics filters.",
@@ -4316,6 +4314,17 @@
         }
       }
     },
+    "Podeliti podatke sa ovim nalogom?" : {
+      "extractionState" : "stale",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Share data with this account?"
+          }
+        }
+      }
+    },
     "Podešavanja" : {
       "localizations" : {
         "en" : {
@@ -4515,6 +4524,16 @@
         }
       }
     },
+    "Poslati sve iz kopije, uključujući priloge i podešavanja, na nalog %@ · %@?" : {
+      "localizations" : {
+        "sr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Poslati sve iz kopije, uključujući priloge i podešavanja, na nalog %1$@ · %2$@?"
+          }
+        }
+      }
+    },
     "Poslednji mečevi" : {
       "comment" : "A label for selecting the number of recent matches to display.",
       "extractionState" : "manual",
@@ -4616,6 +4635,16 @@
         }
       }
     },
+    "Poveži TV" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect to TV"
+          }
+        }
+      }
+    },
     "POVRATNA INFORMACIJA" : {
       "localizations" : {
         "en" : {
@@ -4635,6 +4664,9 @@
           }
         }
       }
+    },
+    "Pre novog uvoza sinhronizuj izmene i reši konflikte." : {
+
     },
     "Preciznost" : {
       "extractionState" : "manual",
@@ -4657,6 +4689,10 @@
           }
         }
       }
+    },
+    "Predlog sa uređaja" : {
+      "comment" : "A label for a section that displays a pending replica.",
+      "isCommentAutoGenerated" : true
     },
     "PREGLED" : {
       "localizations" : {
@@ -4696,6 +4732,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "CONTENT PREVIEW"
+          }
+        }
+      }
+    },
+    "Prekini vezu · %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Disconnect · %@"
           }
         }
       }
@@ -4760,6 +4806,30 @@
         }
       }
     },
+    "Prethodne verzije" : {
+      "comment" : "A heading for previous versions of a record.",
+      "isCommentAutoGenerated" : true
+    },
+    "Prijava" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sign in"
+          }
+        }
+      }
+    },
+    "Prikaz" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Display"
+          }
+        }
+      }
+    },
     "Prikaz checkouta" : {
       "localizations" : {
         "en" : {
@@ -4799,6 +4869,20 @@
           }
         }
       }
+    },
+    "Primeni" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apply"
+          }
+        }
+      }
+    },
+    "Pripremi lokalnu verziju za slanje" : {
+      "comment" : "A button that prepares a local version for sending.",
+      "isCommentAutoGenerated" : true
     },
     "PRISTUPAČNOST" : {
       "localizations" : {
@@ -5125,6 +5209,20 @@
         }
       }
     },
+    "Proveri vezu" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test connection"
+          }
+        }
+      }
+    },
+    "Prsten" : {
+      "comment" : "The name of the ring picker.",
+      "isCommentAutoGenerated" : true
+    },
     "Prvi baca" : {
       "localizations" : {
         "en" : {
@@ -5210,6 +5308,16 @@
         }
       }
     },
+    "Registracija" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Register"
+          }
+        }
+      }
+    },
     "Reset" : {
       "localizations" : {
         "en" : {
@@ -5270,6 +5378,10 @@
           }
         }
       }
+    },
+    "Rezultat runde" : {
+      "comment" : "The accessibility label for the slider that adjusts the score during a game.",
+      "isCommentAutoGenerated" : true
     },
     "Rezultat runde: %lld" : {
       "localizations" : {
@@ -5433,6 +5545,9 @@
         }
       }
     },
+    "Šalji nove rezultate" : {
+
+    },
     "Samo strelice sa unapred izabranim ciljem." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5463,6 +5578,9 @@
           }
         }
       }
+    },
+    "Sat na TV ekranu" : {
+
     },
     "Score" : {
       "comment" : "Label for the y-axis in a scoring milestone chart.",
@@ -5709,6 +5827,29 @@
         }
       }
     },
+    "Sinhronizacija" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Synchronization"
+          }
+        }
+      }
+    },
+    "Sinhronizuj" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sync now"
+          }
+        }
+      }
+    },
+    "Sinhronizuje samo MiniHub kopiju. Lokalni podaci i iCloud ostaju nepromenjeni." : {
+
+    },
     "Sistem" : {
       "localizations" : {
         "en" : {
@@ -5725,6 +5866,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scan with camera"
+          }
+        }
+      }
+    },
+    "Slati buduće završene partije, imena igrača i statistiku na nalog %@ · %@?" : {
+      "localizations" : {
+        "sr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Slati buduće završene partije, imena igrača i statistiku na nalog %1$@ · %2$@?"
           }
         }
       }
@@ -5768,6 +5919,10 @@
           }
         }
       }
+    },
+    "Srpski" : {
+      "comment" : "The name of the Serbian language.",
+      "isCommentAutoGenerated" : true
     },
     "Statistics" : {
       "comment" : "The title of the statistics screen.",
@@ -5917,6 +6072,10 @@
         }
       }
     },
+    "Sve" : {
+      "comment" : "The name of the \"All\" option in a picker.",
+      "isCommentAutoGenerated" : true
+    },
     "Sve igre" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5937,6 +6096,10 @@
           }
         }
       }
+    },
+    "Sve vreme" : {
+      "comment" : "The default option in a picker that lets the user select the time period for MiniHub statistics.",
+      "isCommentAutoGenerated" : true
     },
     "Svetla" : {
       "localizations" : {
@@ -6038,6 +6201,9 @@
         }
       }
     },
+    "Tekstualni Checkout" : {
+
+    },
     "Tema" : {
       "localizations" : {
         "en" : {
@@ -6103,6 +6269,18 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Third place"
+          }
+        }
+      }
+    },
+    "Trend · %@ · %lld" : {
+      "comment" : "A section that displays a chart showing the trend of hits over time. The first argument is the trend value. The second argument is the number of history entries.",
+      "isCommentAutoGenerated" : true,
+      "localizations" : {
+        "sr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Trend · %1$@ · %2$lld"
           }
         }
       }
@@ -6179,6 +6357,16 @@
         }
       }
     },
+    "TV kod" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TV code"
+          }
+        }
+      }
+    },
     "U redu" : {
       "localizations" : {
         "en" : {
@@ -6215,6 +6403,12 @@
           }
         }
       }
+    },
+    "Uključi pozadinsku sinhronizaciju" : {
+
+    },
+    "Uključi slanje" : {
+
     },
     "Ukloni fotografiju" : {
       "localizations" : {
@@ -6316,6 +6510,16 @@
         }
       }
     },
+    "Upareni TV prikazuje naredne partije do prekida veze." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paired TVs show subsequent games until disconnected."
+          }
+        }
+      }
+    },
     "Upiši broj od 2 do 32." : {
       "localizations" : {
         "en" : {
@@ -6407,6 +6611,16 @@
         }
       }
     },
+    "Uspešno" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Success"
+          }
+        }
+      }
+    },
     "Uspešnost" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6417,6 +6631,10 @@
           }
         }
       }
+    },
+    "Uspešnost po cilju" : {
+      "comment" : "A section that displays the success rate for each target.",
+      "isCommentAutoGenerated" : true
     },
     "Uvećaj prikaz" : {
       "localizations" : {
@@ -6487,6 +6705,9 @@
           }
         }
       }
+    },
+    "Veličina · %lld%%" : {
+
     },
     "Veličina prikaza" : {
       "localizations" : {
@@ -6692,6 +6913,10 @@
         }
       }
     },
+    "Zadrži verziju sa servera" : {
+      "comment" : "A button that saves a server version of a record.",
+      "isCommentAutoGenerated" : true
+    },
     "Zameniti sačuvanu partiju?" : {
       "localizations" : {
         "en" : {
@@ -6701,6 +6926,9 @@
           }
         }
       }
+    },
+    "Zapisi i konflikti (%lld)" : {
+
     },
     "Zapisnik meča" : {
       "localizations" : {
@@ -6768,6 +6996,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Close 15–20 and Bull before your opponents while holding the higher score."
+          }
+        }
+      }
+    },
+    "Zaustavi" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop"
           }
         }
       }
@@ -6872,6 +7110,9 @@
           }
         }
       }
+    },
+    "Zvučni signali" : {
+
     },
     "Zvukovi" : {
       "localizations" : {

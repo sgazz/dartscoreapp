@@ -30,3 +30,13 @@ In an X01 report select All, Single, Double or Triple. Web colors are scaled to 
 The heat object uses decimal keys equal to four times the segment plus the ring multiplier. Misses normalize to key 1. Outer and inner bull are 101 and 102. Optional keys are absent when there is no evidence. X01 reports aggregate imported analytics.hits and individual web darts. For completed web matches predating heatVersion, a read-only recursive query follows the surviving head chain and excludes undone moves. This can add a query per legacy game. Existing history is never rewritten. Live games already open during upgrade may have partial counts until the report is rebuilt after completion.
 
 The target matrix shows hits and attempts for other modes where supplied. Each tile displays a whole percentage rounded down. Red is below 40 percent, amber is 40 to below 70 percent and green starts at 70 percent. These are display thresholds. Checkout Practice targets can be totals up to 170. They are not individual beds.
+
+## In-game statistics
+
+Use the chart button during play. Live shows the current counters without writing a result. History lists finished entries for the current mode, including guests. Career uses a saved profile. The additional-mode dashboards support the latest ten results, 30 or 90 days, or all time. Opponent filters include shared multiplayer matches. Head-to-head totals and record comparisons only include two-player matches. Cup duels have their own history.
+
+The existing X01 statistics calculations remain separate. Highscore stores visit totals only. The Cricket hit distribution counts actual fields, and the accuracy grid only uses declared aims. Killer attack accuracy counts darts thrown after attaining Killer status that removed an opponent’s life. Around the Clock elapsed seconds measure wall time from creating the round, including pauses. The optional closedFields, attacks, attackHits and elapsedSeconds counters are absent on older records. No historical backfill is required.
+
+For a new mode, register a MatchMode, supply a GameModeStatisticsProvider to modeStats, and define the historical metrics, trend and target semantics in ModeSummary. Extend the MiniHub frame and TV renderer when the mode needs its own display. No profile identifiers are included in TVPerformance.
+
+The TV Statistics display setting shows current counters. Completed competitive rounds show final counters when a winner frame is received. Older clients without performance data retain the standard scoreboard.

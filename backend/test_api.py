@@ -549,3 +549,18 @@ def test_live_map_undo_and_tv_settings(clients):
     assert action(4, "undo", 0)["players"][0]["heat"] == {"83": 1}
     assert action(5, "dart", 0)["players"][0]["heat"] == {"83": 1, "1": 1}
     assert ok(tv.get("screen"))["state"]["players"][0]["heat"] == {"83": 1, "1": 1}
+
+
+def test_tv_performance():
+    from .main import ModeFrame, mode_state
+
+    old = dict(mode="Cricket", names=["A"], scores=[4])
+    assert mode_state(ModeFrame(**old))["mode"]["performance"] is None
+    counters = dict(darts=3, hits=2, marks=4, eliminations=0, best=0, count=0)
+    frame = ModeFrame(**old, performance=[counters])
+    assert mode_state(frame)["mode"]["performance"] == [counters]
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as error:
+        mode_state(ModeFrame(**old, performance=[]))
+    assert error.value.status_code == 422

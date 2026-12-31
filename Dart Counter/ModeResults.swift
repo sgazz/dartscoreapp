@@ -49,6 +49,10 @@ nonisolated struct ModePlayer: Codable, Identifiable {
     var fields: [Int: TargetCount] = [:]
     var intended: [Int: TargetCount]?
     var placement: Int?
+    var closedFields: Int?
+    var attacks: Int?
+    var attackHits: Int?
+    var elapsedSeconds: Int?
 
     mutating func noteAim(_ aim: Int?, actual: Int?) {
         guard let aim else { return }
@@ -276,6 +280,7 @@ struct ModeNameField: View {
 
 struct PracticeRound {
     private(set) var player: ModePlayer
+    private let started = Date()
     private(set) var number = 1
     private(set) var score = 27
     private(set) var dart = 1
@@ -290,6 +295,7 @@ struct PracticeRound {
         guard hit else { return nil }
         guard number == 21 else { number += 1; return nil }
         finished = true
+        player.elapsedSeconds = max(0, Int(Date().timeIntervalSince(started)))
         return ModeResult(mode: .around, players: [player])
     }
 

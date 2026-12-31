@@ -378,3 +378,5 @@ button:disabled {
 .screen-tools button,.screen-tools span {font-size:clamp(12px,1.55vmin,24px);background:#142733;color:white;padding:.45em .7em;border-radius:.65em;border:1px solid #465768}
 .screen-tools button[aria-pressed=true]{background:#055b39}
 .screen-tools button:focus-visible {outline:3px solid #ffdc55}
+
+.mode-detail { font-size: min(4vmin, 2.6vw); line-height: 1.6; font-variant-numeric: tabular-nums; }

@@ -41,3 +41,5 @@ The replay API and controller were deployed without schema changes. On the MiniH
 The statistics deployment retains the preceding API main module and web assets under offline/statistics.wk6bkEu4. Its new API module is backend/analytics.py. The served index-pOLiyEU2.js matched the tested file byte for byte. Anonymous statistics access returned HTTP 401. Schema dc002 remained in use. Only the API and web containers were recreated.
 
 The hit-map release retains the previous API files in offline/maps.UexQve6x/old-api and the preceding static site in offline/maps.UexQve6x/previous. The served index-BPXB3Ied.js matched the tested bundle. Anonymous mode statistics returned HTTP 401. The API health response remained dc002. The database and backup containers continued running throughout.
+
+The in-game statistics release retains the previous API files and static assets under offline/live.QLr5Xcva/old-api and offline/live.QLr5Xcva/previous. Only dartcounter-api and dartcounter-scoreboard were rebuilt. The served HTML, index-DtqYLsX6.js and index-uWvfcu_h.css matched the tested build over trusted HTTPS. Health reported dc002 and anonymous statistics returned HTTP 401.

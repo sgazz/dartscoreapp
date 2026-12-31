@@ -26,7 +26,19 @@
         "sr" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Scan a QR code to add a tournament result link. / Skeniraj QR kod za dodavanje linka do rezultata."
+            "value" : "Scan a TV or result QR code. / Skeniraj TV kod ili kod rezultata."
+          }
+        }
+      }
+    },
+    "NSLocalNetworkUsageDescription" : {
+      "comment" : "Privacy - Local Network Usage Description",
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "sr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Connect to MiniHub to share the scoreboard. / Povezivanje sa MiniHub semaforom."
           }
         }
       }

@@ -589,7 +589,10 @@ struct StatisticsDashboardView: View {
                                     Image(systemName: "chevron.up.chevron.down").font(.scoreNote)
                                 }
                             }.buttonStyle(.plain)
-                            ModeDashboard(mode: selectedMode, profile: selected)
+                            DisclosureGroup("Svi režimi · Lični rekordi") {
+                                ModeCareer(player: selected)
+                            }
+                            ModeDashboard(mode: selectedMode, profile: selected).id(selectedMode)
                         } else {
                             ContentUnavailableView("Nema profila", systemImage: "person.crop.circle",
                                 description: Text("Izaberi profil pre početka igre ili treninga. Rezultati gostiju su u istoriji."))

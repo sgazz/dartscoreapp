@@ -472,13 +472,13 @@ private struct WelcomeView: View {
             }) {
                 HStack {
                     Image(systemName: "square.grid.2x2").foregroundStyle(DartPalette.gold)
-                    Text("Drugi režimi").font(welcomeMac ? .system(size: 19, weight: .bold) : .subheadline.bold())
+                    Text("Drugi režimi").font(usesFullScreens ? .system(size: 21, weight: .bold) : .subheadline.bold())
                     Spacer()
                     Image(systemName: showOtherModes ? "chevron.up" : "chevron.down")
-                        .font(welcomeMac ? .title3.bold() : .caption.bold()).accessibilityHidden(true)
+                        .font(usesFullScreens ? .title3.bold() : .caption.bold()).accessibilityHidden(true)
                 }
                 .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, minHeight: 44)
+                .frame(maxWidth: .infinity, minHeight: usesFullScreens ? 52 : 44)
                 .contentShape(Rectangle())
             }
             #if os(macOS)
@@ -505,10 +505,10 @@ private struct WelcomeView: View {
     private func modeButton(_ title: LocalizedStringKey, icon: String, mode: OtherMode) -> some View {
         Button(action: feedback { selectedMode = mode }) {
             VStack(spacing: 5) {
-                Image(systemName: icon).font(.title3).foregroundStyle(DartPalette.gold)
-                Text(title).font(welcomeMac ? .title3.bold() : .caption.bold()).lineLimit(1).minimumScaleFactor(0.7)
+                Image(systemName: icon).font(usesFullScreens ? .system(size: 28, weight: .semibold) : .title3).foregroundStyle(DartPalette.gold)
+                Text(title).font(usesFullScreens ? .system(size: 20, weight: .bold, design: .rounded) : .caption.bold()).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .frame(maxWidth: .infinity, minHeight: 46)
+            .frame(maxWidth: .infinity, minHeight: usesFullScreens ? 78 : 46)
         }
         #if os(macOS)
         .buttonStyle(MacWelcomeButton(tint: DartPalette.gold))
@@ -1045,6 +1045,15 @@ private struct MatchHistoryRow: View {
 }
 
 struct GameView: View {
+    var cupDuel = false
+    private var statisticsLink: some View {
+        StatisticsLink(mode: cupDuel ? .duel : nil, rows: store.players.map { p in
+            LiveRow(name: p.name, profile: p.profileID, metrics: [
+                ("Preostalo", String(p.score)), ("AVG", ModeSummary.number(p.threeDartAverage)),
+                ("Strelice", String(p.dartsThrown)), ("Legovi", String(p.legs)), ("Setovi", String(p.setCount)),
+                ("Najbolja runda", String(p.bestVisit))])
+        })
+    }
     @State private var scoreboardOnly = false
     @Environment(\.colorScheme) private var scheme
     private enum InputMode: CaseIterable, Identifiable {
@@ -1115,6 +1124,7 @@ struct GameView: View {
         }
         #if !os(macOS)
         .toolbar {
+            ToolbarItem(placement: .primaryAction) { statisticsLink }
             ToolbarItem(placement: .primaryAction) { HubButton(game: store, iconOnly: true) }
             ToolbarItem(placement: .screenBack) {
                 if usesFullScreens {
@@ -1740,6 +1750,7 @@ private extension GameView {
                     .font(.system(size: 23, weight: .heavy, design: .rounded))
                 Text(store.doubleOut ? "DOUBLE OUT" : "STRAIGHT OUT").font(.system(size: 16, weight: .bold))
                 Spacer()
+                statisticsLink
                 HubButton(game: store, iconOnly: true)
                 if !scoreboardOnly {
                     Button("Semafor", systemImage: "rectangle.split.2x1") { scoreboardOnly = true }

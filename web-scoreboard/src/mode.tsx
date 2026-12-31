@@ -2,6 +2,7 @@ import { Clock } from "./features";
 import { Board } from "./board";
 export type ModeFrame = {
   mode: string;
+  performance?: { darts: number; hits: number; marks: number; eliminations: number; best: number; count: number }[] | null;
   names: string[];
   scores: number[];
   active: number;
@@ -19,16 +20,34 @@ export function Modes({
   sr,
   online,
   clock,
+  statistics,
 }: {
   b: ModeFrame;
   route: string[];
   sr: boolean;
   online: boolean;
   clock?: boolean;
+  statistics?: boolean;
 }) {
   const t = (a: string, c: string) => (sr ? c : a);
   const practice = ["Around", "Bob’s 27", "Checkout"].includes(b.mode);
   const podium = b.winner != null ? b.names[b.winner] : null;
+  const detail = (i: number) => {
+    const p = b.performance?.[i];
+    if (!p) return null;
+    const accuracy = p.darts ? Math.round(100 * p.hits / p.darts) + "%" : "—";
+    return <div className="mode-detail">
+      {b.mode === "Highscore" ? <>
+        <div>AVG {p.count ? (b.scores[i] / p.count).toFixed(1) : "—"}</div>
+        <div>{t("BEST", "NAJBOLJA")} {p.count ? p.best : "—"}</div>
+      </> : <>
+        {b.mode === "Cricket" && <div>MPR {p.darts ? (3 * p.marks / p.darts).toFixed(2) : "—"}</div>}
+        {b.mode === "Killer" && <div>{t("OUT", "ELIM.")} {p.eliminations}</div>}
+        <div>{p.hits}/{p.darts} · {accuracy}</div>
+      </>}
+    </div>;
+  };
+  const show = statistics || podium != null;
   const caption =
     b.mode === "Highscore"
       ? t("ROUND", "RUNDA") + " " + b.target + " / " + b.total
@@ -65,7 +84,7 @@ export function Modes({
                   (b.total
                     ? " · " + Math.round((100 * b.value) / b.total) + "%"
                     : "")
-                : t("HITS", "POGOCI") + " " + b.value + " / " + b.darts}
+                : t("HITS", "POGOCI") + " " + b.value + " / " + b.darts + (show && b.darts ? " · " + Math.round(100 * b.value / b.darts) + "%" : "")}
             </p>
           </div>
           {route.length > 0 && <Board route={route} />}
@@ -97,7 +116,8 @@ export function Modes({
                 {name}
               </b>
               <strong>{b.scores[i]}</strong>
-              {b.mode === "Cricket" &&
+              {show && detail(i)}
+              {!(show && b.performance?.[i]) && b.mode === "Cricket" &&
                 [20, 19, 18, 17, 16, 15, "Bull"].map((n, k) => (
                   <div className="marks" key={n}>
                     <b>{n}</b>

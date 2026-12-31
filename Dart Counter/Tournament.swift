@@ -235,7 +235,7 @@ struct CupRootView: View {
         ScreenStack {
             Group {
                 if let game {
-                    GameView(store: game, pause: { game.pauseForNavigation(); self.game = nil }) { finish(game) }
+                    GameView(cupDuel: true, store: game, pause: { game.pauseForNavigation(); self.game = nil }) { finish(game) }
                 } else if let tournament = store.tournament {
                     CupBracketView(
                         tournament: tournament,
@@ -334,6 +334,12 @@ private struct CupSetupView: View {
 }
 
 private struct CupBracketView: View {
+    private var cupSnapshot: ModeSnapshot {
+        let matches = tournament.rounds.flatMap { $0 } + [tournament.thirdPlaceMatch].compactMap { $0 }
+        let entrants = (tournament.rounds.first ?? []).flatMap { [$0.player1, $0.player2].compactMap { $0 } }
+        return ModeSnapshot(.cup, entrants.map { ModePlayer(name: $0.name, profileID: $0.profileID) },
+                            scores: entrants.map { p in matches.filter { $0.winner?.id == p.id }.count })
+    }
     let tournament: CupTournament
     let playNext: () -> Void
     let newCup: () -> Void
@@ -342,14 +348,28 @@ private struct CupBracketView: View {
         ZStack {
             AppBackground()
             VStack(spacing: 16) {
-                ViewThatFits {
-                    HStack(spacing: 12) { bracketActions }
-                    VStack(spacing: 10) { bracketActions }
+                if usesFullScreens {
+                    HStack(spacing: 12) {
+                        if let champion = tournament.champion {
+                            Label("Šampion: \(champion.name)", systemImage: "trophy.fill")
+                                .sportsScore(.largeTitle).frame(maxWidth: .infinity)
+                        } else if let next = tournament.nextMatch {
+                            Button("Igraj: \(next.player1?.name ?? "") – \(next.player2?.name ?? "")", systemImage: "play.fill", action: playNext)
+                                .buttonStyle(BoardKeyStyle(height: 78, tint: DartPalette.darkGreen, size: 30))
+                        }
+                        Button("Novi kup", systemImage: "plus.circle", action: newCup)
+                            .buttonStyle(BoardKeyStyle(height: 78, size: 22)).frame(maxWidth: 190)
+                    }.padding(.horizontal, 20).padding(.top, 12)
+                } else {
+                    ViewThatFits {
+                        HStack(spacing: 12) { bracketActions }
+                        VStack(spacing: 10) { bracketActions }
+                    }.padding(.top)
                 }
-                .padding(.top)
                 CupBracketDiagram(tournament: tournament)
             }
         }
+        .modeStats(cupSnapshot)
         .hubFrame(HubFrame(mode: "Cup", names: [tournament.champion?.name ?? "Cup"], scores: [0],
             winner: tournament.champion == nil ? nil : 0,
             rounds: tournament.rounds.map { round in
@@ -382,8 +402,8 @@ private struct CupBracketView: View {
 
 private struct CupBracketDiagram: View {
     let tournament: CupTournament
-    private let cardWidth: CGFloat = 210
-    private let cardHeight: CGFloat = 76
+    private var cardWidth: CGFloat { usesFullScreens ? 286 : 210 }
+    private var cardHeight: CGFloat { usesFullScreens ? 108 : 76 }
     private let columnGap: CGFloat = 86
     private let matchGap: CGFloat = 30
     private let headerHeight: CGFloat = 50
@@ -405,7 +425,7 @@ private struct CupBracketDiagram: View {
 
                 ForEach(tournament.rounds.indices, id: \.self) { round in
                     Text(roundTitle(round))
-                        .font(.headline.bold())
+                        .font(usesFullScreens ? .title2.bold() : .headline.bold())
                         .foregroundStyle(.secondary)
                         .frame(width: cardWidth)
                         .position(x: x(round) + cardWidth / 2, y: padding + 14)
@@ -512,7 +532,7 @@ private struct CupMatchCard: View {
             Spacer()
             if player?.id == match.winner?.id { Image(systemName: "checkmark.circle.fill").foregroundStyle(DartPalette.green) }
         }
-        .font(.subheadline.weight(player?.id == match.winner?.id ? .bold : .regular))
+        .font((usesFullScreens ? Font.title2 : .subheadline).weight(player?.id == match.winner?.id ? .bold : .regular))
         .padding(10)
     }
 }

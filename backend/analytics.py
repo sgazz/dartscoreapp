@@ -112,15 +112,20 @@ def aggregate(mode, rows):
         if darts:
             add("MPR", 3 * sum(values("marks")) / darts)
         add("Marks", sum(values("marks")))
+        if values("closedFields"):
+            add("Closed targets", sum(values("closedFields")))
         trend = "mpr"
     elif mode == "Killer":
         add("Eliminations", sum(values("eliminations")))
         add("Lives lost", sum(values("livesLost")))
+        if values("attacks"):
+            add("Attack %", ratio(sum(values("attackHits")), sum(values("attacks"))))
         add("Fastest killer", min(values("killerAt"), default=None))
         trend = "eliminations"
     elif mode == "Around the Clock":
         add("Fewest darts", min(values("darts"), default=None))
         add("Mean darts", mean("darts"))
+        add("Fastest seconds", min(values("elapsedSeconds"), default=None))
         trend = "darts"
     elif mode == "Kup":
         add("Best place", min(values("placement"), default=None))

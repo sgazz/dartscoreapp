@@ -148,41 +148,62 @@ struct ModeDashboard: View {
     let profile: PlayerProfile
     @ObservedObject private var data = ModeResults.shared
     @State private var rival: UUID?
-    @State private var lastTen = false
+    @State private var period = 0
+    @State private var opponent: UUID?
 
     var body: some View {
         let all = ModeSummary(mode, records: data.entries, profile: profile.id)
-        let summary = lastTen ? ModeSummary(mode, records: Array(all.matches.prefix(10)), profile: profile.id) : all
+        let ids = Set(all.matches.flatMap { $0.players.compactMap(\.profileID) }).subtracting([profile.id])
+        let others = PlayerProfileStore.shared.profiles.filter { ids.contains($0.id) }
+        let filtered = all.matches.filter { match in
+            opponent == nil || match.players.contains { $0.profileID == opponent }
+        }
+        let cutoff = Calendar.current.date(byAdding: .day, value: -period, to: Date()) ?? Date()
+        let records = period == 10 ? Array(filtered.prefix(10)) : filtered.filter { period == 0 || $0.date >= cutoff }
+        let summary = ModeSummary(mode, records: records, profile: profile.id)
         VStack(alignment: .leading, spacing: 16) {
             ModeSyncNotice()
             if all.rows.isEmpty {
                 ContentUnavailableView("Još nema rezultata", systemImage: mode.icon,
                     description: Text("Izaberi profil pre početka igre ili treninga. Rezultati gostiju su u istoriji."))
             } else {
-                Picker("Period", selection: $lastTen) {
-                    Text("Ceo period").tag(false)
-                    Text("Poslednjih 10").tag(true)
-                }.pickerStyle(.segmented).frame(maxWidth: 370)
-                stats(summary)
-                if mode == .cricket {
-                    Text("MPR je broj važećih oznaka na tri strelice.").font(.scoreNote).foregroundStyle(.secondary)
+                Picker("Period", selection: $period) {
+                    Text("Sve").tag(0)
+                    Text("Zadnjih 10").tag(10)
+                    Text("30 dana").tag(30)
+                    Text("90 dana").tag(90)
+                }.pickerStyle(.segmented).frame(maxWidth: 550)
+                if mode.competitive && !others.isEmpty {
+                    Picker("Protivnik", selection: $opponent) {
+                        Text("Svi protivnici").tag(UUID?.none)
+                        ForEach(others) { Text($0.name).tag(Optional($0.id)) }
+                    }.pickerStyle(.menu)
                 }
-                if summary.rows.count > 1 { progress(summary) }
-                if !summary.fields.isEmpty { TargetGrid(summary: summary, fields: summary.fields) }
-                if mode == .cricket {
-                    if !summary.aims.isEmpty {
-                        TargetGrid(summary: summary, fields: summary.aims, intended: true)
-                    } else {
-                        Text("Za preciznost po broju izaberi cilj pre bacanja u Cricketu.")
-                            .font(.scoreBody).foregroundStyle(.secondary)
+                if summary.rows.isEmpty {
+                    ContentUnavailableView("Još nema rezultata", systemImage: mode.icon)
+                } else {
+                    stats(summary)
+                    if mode == .cricket {
+                        Text("MPR je broj važećih oznaka na tri strelice.").font(.scoreNote).foregroundStyle(.secondary)
                     }
+                    if summary.rows.count > 1 { progress(summary) }
+                    if !summary.fields.isEmpty { TargetGrid(mode: mode, fields: summary.fields) }
+                    if mode == .cricket {
+                        if !summary.aims.isEmpty {
+                            TargetGrid(mode: mode, fields: summary.aims, intended: true)
+                        } else {
+                            Text("Za preciznost po broju izaberi cilj pre bacanja u Cricketu.")
+                                .font(.scoreBody).foregroundStyle(.secondary)
+                        }
+                    }
+                    if mode.competitive { comparison(summary) }
+                    Label("Nedavni rezultati", systemImage: "clock.arrow.circlepath").font(.scoreHeading)
+                    ForEach(summary.matches.prefix(5)) { result in ModeResultCard(result: result) }
                 }
-                if mode.competitive { comparison(summary) }
-                Label("Nedavni rezultati", systemImage: "clock.arrow.circlepath").font(.scoreHeading)
-                ForEach(summary.matches.prefix(5)) { result in ModeResultCard(result: result) }
             }
         }
-        .onChange(of: profile.id) { _, _ in rival = nil }
+        .onChange(of: profile.id) { _, _ in rival = nil; opponent = nil }
+        .onChange(of: mode) { _, _ in rival = nil; opponent = nil }
     }
 
     private func stats(_ summary: ModeSummary) -> some View {
@@ -239,26 +260,36 @@ struct ModeDashboard: View {
             let pair = summary.headToHead(profile: profile.id, rival: other.id)
             VStack(alignment: .leading, spacing: 12) {
                 Label("Međusobni dueli", systemImage: "person.2.fill").font(.scoreHeading)
-                Picker("Protivnik", selection: Binding(get: { other.id }, set: { rival = $0 })) {
-                    ForEach(rivals) { item in Text(item.name).tag(item.id) }
-                }.pickerStyle(.menu)
+                if rivals.count > 1 {
+                    Picker("Protivnik", selection: Binding(get: { other.id }, set: { rival = $0 })) {
+                        ForEach(rivals) { item in Text(item.name).tag(item.id) }
+                    }.pickerStyle(.menu)
+                }
                 HStack {
                     Text(profile.name).frame(maxWidth: .infinity)
                     Text(verbatim: "\(pair.wins) : \(pair.losses)").font(.title.bold()).monospacedDigit()
                     Text(other.name).frame(maxWidth: .infinity)
+                }
+                let shared = summary.matches.filter { $0.players.count == 2 && $0.players.contains { $0.profileID == other.id } }
+                let left = ModeSummary(mode, records: shared, profile: profile.id)
+                let right = ModeSummary(mode, records: shared, profile: other.id)
+                HStack {
+                    Text(left.record).bold().frame(maxWidth: .infinity)
+                    Text(LocalizedStringKey(left.recordLabel)).font(.scoreNote)
+                    Text(right.record).bold().frame(maxWidth: .infinity)
                 }
             }.resultsPanel()
         }
     }
 }
 
-private struct TargetGrid: View {
-    let summary: ModeSummary
+struct TargetGrid: View {
+    let mode: MatchMode
     let fields: [Int: TargetCount]
     var intended = false
-    private var distribution: Bool { !intended && (summary.mode == .cricket || summary.mode == .killer) }
+    private var distribution: Bool { !intended && (mode == .cricket || mode == .killer) }
     private var targets: [Int] {
-        switch summary.mode {
+        switch mode {
         case .cricket: [20, 19, 18, 17, 16, 15, 25]
         case .around: Array(1...20) + [25]
         case .bobs, .shanghai: Array(1...20)
@@ -266,8 +297,8 @@ private struct TargetGrid: View {
         }
     }
     private func label(_ target: Int) -> String {
-        if summary.mode == .bobs { return "D\(target)" }
-        if target == 25 && summary.mode != .checkout { return "Bull" }
+        if mode == .bobs { return "D\(target)" }
+        if target == 25 && mode != .checkout { return "Bull" }
         return String(target)
     }
     var body: some View {

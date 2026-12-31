@@ -107,6 +107,24 @@ struct ModeSummary {
             result += [("Pokušaji", String(count)), ("Uspešni izlazi", String(wins)), ("Uspešnost", Self.rate(wins, count))]
         case .duel: break
         }
+        if mode == .cricket, rows.contains(where: { $0.closedFields != nil }) {
+            result.append(("Zatvorena polja", String(rows.compactMap(\.closedFields).reduce(0,+))))
+        }
+        if mode == .killer, rows.contains(where: { $0.attacks != nil }) {
+            result.append(("Uspešnost napada", Self.rate(rows.compactMap(\.attackHits).reduce(0,+), rows.compactMap(\.attacks).reduce(0,+))))
+        }
+        if mode == .around, let fastest = rows.compactMap(\.elapsedSeconds).min() {
+            result.append(("Najbrži krug", "\(fastest) s"))
+        }
+        if mode == .bobs {
+            let ranked = fields.keys.sorted { a, b in
+                let left = fields[a]?.rate ?? 0, right = fields[b]?.rate ?? 0
+                return left == right ? a < b : left < right
+            }
+            if let low = ranked.first, let high = ranked.last {
+                result += [("Najbolji double", "D\(high)"), ("Najslabiji double", "D\(low)")]
+            }
+        }
         if darts > 0 {
             result += [("Strelice", String(darts)), ("Preciznost", Self.rate(sum(\.hits), darts))]
         }

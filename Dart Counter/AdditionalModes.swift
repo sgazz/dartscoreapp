@@ -47,6 +47,9 @@ final class CricketStore: ObservableObject {
         tracker.players[active].record(target: target, multiplier: multiplier)
         let old = marks[active][target, default: 0]
         let new = old + multiplier
+        if old < 3 && new >= 3 {
+            tracker.players[active].closedFields = (tracker.players[active].closedFields ?? 0) + 1
+        }
         marks[active][target] = min(3, new)
         FeedbackManager.shared.play(.tap)
         let overflow = max(0, new - 3)
@@ -202,59 +205,62 @@ private struct CricketGameView: View {
     @State private var multiplier = 1
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                HStack {
-                    Text("CRICKET").font(.largeTitle.bold())
-                    Spacer()
-                    Button("Nova", action: reset)
-                }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 170))], spacing: 10) {
-                    ForEach(store.names.indices, id: \.self) { index in
-                        VStack(alignment: .leading) {
-                            HStack { Text(store.names[index]).font(.scoreHeading); Spacer(); Text("\(store.scores[index])").font(.title.bold()) }
-                            Text(index == store.active ? "NA POTEZU" : " ").font(.scoreDetail.bold()).foregroundStyle(DartPalette.red)
+        Group {
+            if usesFullScreens {
+                CricketBoard(store: store, multiplier: $multiplier, reset: reset).sportsScreen()
+            } else {
+                ScrollView {
+                    VStack(spacing: 16) {
+                        HStack {
+                            Text("CRICKET").font(.largeTitle.bold())
+                            Spacer()
+                            Button("Nova", action: reset)
                         }
-                        .padding().background(index == store.active ? DartPalette.red.opacity(0.14) : DartPalette.offWhite.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
-                    }
-                }
-                Picker("Cilj sledeće strelice", selection: $store.aim) {
-                    Text("Bez cilja").tag(Int?.none)
-                    ForEach(CricketStore.targets, id: \.self) { number in
-                        Text(number == 25 ? "Bull" : String(number)).tag(Optional(number))
-                    }
-                }.pickerStyle(.menu)
-                #if os(macOS)
-                macSegments([1, 2, 3], selection: $multiplier) { ["Single", "Double", "Triple"][$0 - 1] }
-                #else
-                Picker("Pogodak", selection: $multiplier) {
-                    Text("Single").tag(1); Text("Double").tag(2); Text("Triple").tag(3)
-                }.pickerStyle(.segmented)
-                #endif
-                ForEach(CricketStore.targets, id: \.self) { target in
-                    HStack {
-                        Text(target == 25 ? "BULL" : "\(target)").font(.title2.bold()).frame(width: 65)
-                        ForEach(store.names.indices, id: \.self) { player in
-                            Text(mark(store.marks[player][target, default: 0]))
-                                .font(.title2.bold()).frame(maxWidth: .infinity)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 170))], spacing: 10) {
+                            ForEach(store.names.indices, id: \.self) { index in
+                                VStack(alignment: .leading) {
+                                    HStack { Text(store.names[index]).font(.scoreHeading); Spacer(); Text("\(store.scores[index])").font(.title.bold()) }
+                                    Text(index == store.active ? "NA POTEZU" : " ").font(.scoreDetail.bold()).foregroundStyle(DartPalette.red)
+                                }
+                                .padding().background(index == store.active ? DartPalette.red.opacity(0.14) : DartPalette.offWhite.opacity(0.05), in: RoundedRectangle(cornerRadius: 14))
+                            }
                         }
-                        Button { store.hit(target, multiplier: target == 25 ? min(2, multiplier) : multiplier) } label: {
-                            Image(systemName: "plus.circle.fill").font(.title2)
+                        Picker("Cilj sledeće strelice", selection: $store.aim) {
+                            Text("Bez cilja").tag(Int?.none)
+                            ForEach(CricketStore.targets, id: \.self) { number in
+                                Text(number == 25 ? "Bull" : String(number)).tag(Optional(number))
+                            }
+                        }.pickerStyle(.menu)
+                        Picker("Pogodak", selection: $multiplier) {
+                            Text("Single").tag(1); Text("Double").tag(2); Text("Triple").tag(3)
+                        }.pickerStyle(.segmented)
+                        ForEach(CricketStore.targets, id: \.self) { target in
+                            HStack {
+                                Text(target == 25 ? "BULL" : "\(target)").font(.title2.bold()).frame(width: 65)
+                                ForEach(store.names.indices, id: \.self) { player in
+                                    Text(mark(store.marks[player][target, default: 0]))
+                                        .font(.title2.bold()).frame(maxWidth: .infinity)
+                                }
+                                Button { store.hit(target, multiplier: target == 25 ? min(2, multiplier) : multiplier) } label: {
+                                    Image(systemName: "plus.circle.fill").font(.title2)
+                                }
+                            }.padding(.horizontal)
                         }
-                    }.padding(.horizontal)
+                        Button("Miss") { store.miss() }.sportsButton()
+                        Text("Strelica \(store.dartsInTurn + 1) od 3").foregroundStyle(.secondary)
+                    }.padding(24)
                 }
-                Button("Miss") { store.miss() }.sportsButton()
-                Text("Strelica \(store.dartsInTurn + 1) od 3").foregroundStyle(.secondary)
-            }.padding(24)
+            }
         }
         .alert("Pobednik: \(store.winner.map { store.names[$0] } ?? "")", isPresented: Binding(get: { store.winner != nil }, set: { _ in })) {
             Button("Nova igra", action: reset)
         }
         .onAppear { IdleTimerManager.shared.setGameActive(true) }
         .onDisappear { IdleTimerManager.shared.setGameActive(false) }
+        .modeStats(ModeSnapshot(.cricket, store.tracker.players, scores: store.scores))
         .hubFrame(HubFrame(mode: "Cricket", names: store.names, scores: store.scores, active: store.active,
             winner: store.winner, darts: store.dartsInTurn,
-            marks: store.marks.map { fields in CricketStore.targets.map { fields[$0] ?? 0 } }))
+            marks: store.marks.map { fields in CricketStore.targets.map { fields[$0] ?? 0 } }, performance: store.tracker.players.map(TVPerformance.init)))
     }
 
     private func mark(_ count: Int) -> String { ["—", "/", "×", "⊗"][min(3, count)] }
@@ -270,6 +276,16 @@ struct TrainingHubView: View {
         return ModePlayer(name: profile?.name ?? String(localized: "Gost"), profileID: profile?.id)
     }
 
+    private var practice: some View {
+        Group {
+            switch mode {
+            case 0: AroundClockView(player: participant)
+            case 1: Bobs27View(player: participant)
+            default: CheckoutPracticeView(player: participant)
+            }
+        }.id(playerID)
+    }
+
     var body: some View {
         ScreenStack {
             VStack {
@@ -277,26 +293,19 @@ struct TrainingHubView: View {
                     Text("Gost").tag(UUID?.none)
                     ForEach(profiles.profiles) { player in Text(player.name).tag(Optional(player.id)) }
                 }.pickerStyle(.menu).padding(.horizontal)
-                #if os(macOS)
-                macSegments([0, 1, 2], selection: $mode) { ["Around", "Bob’s 27", "Checkout"][$0] }
-                    .padding()
-                #else
-                Picker("Trening", selection: $mode) {
-                    Text("Around").tag(0)
-                    Text("Bob’s 27").tag(1)
-                    Text("Checkout").tag(2)
-                }.pickerStyle(.segmented).padding()
-                #endif
-                ModeDescription("Vežbaj preciznost, double polja i checkout kombinacije kroz ciljane izazove.", icon: "figure.archery")
-                    .padding(.horizontal)
-                ScrollView {
-                    Group {
-                        switch mode {
-                        case 0: AroundClockView(player: participant)
-                        case 1: Bobs27View(player: participant)
-                        default: CheckoutPracticeView(player: participant)
-                        }
-                    }.id(playerID)
+                if usesFullScreens {
+                    ModeSegments(labels: ["Around", "Bob’s 27", "Checkout"], choice: $mode)
+                        .padding(.horizontal)
+                    practice
+                } else {
+                    Picker("Trening", selection: $mode) {
+                        Text("Around").tag(0)
+                        Text("Bob’s 27").tag(1)
+                        Text("Checkout").tag(2)
+                    }.pickerStyle(.segmented).padding()
+                    ModeDescription("Vežbaj preciznost, double polja i checkout kombinacije kroz ciljane izazove.", icon: "figure.archery")
+                        .padding(.horizontal)
+                    ScrollView { practice }
                 }
             }
             .sportsScreen()
@@ -321,18 +330,27 @@ private struct AroundClockView: View {
     }
 
     var body: some View {
-        VStack(spacing: 24) {
-            Text("POGODI").font(.scoreNote.bold()).foregroundStyle(.secondary)
-            Text(target == 21 ? "BULL" : "\(target)").font(.system(size: 90, weight: .black, design: .rounded))
-            Text("\(darts) bačenih strelica").foregroundStyle(.secondary)
-            ViewThatFits {
-                HStack { aroundButtons }
-                VStack { aroundButtons }
+        Group {
+            if usesFullScreens {
+                PracticeBoard(title: "AROUND THE CLOCK", value: target == 21 ? "BULL" : String(target),
+                              subtitle: String(localized: "POGODI"), detail: String(localized: "\(darts) bačenih strelica"),
+                              record: record, reset: { round = PracticeRound(player: player); finished = false })
+            } else {
+                VStack(spacing: 24) {
+                    Text("POGODI").font(.scoreNote.bold()).foregroundStyle(.secondary)
+                    Text(target == 21 ? "BULL" : "\(target)").font(.system(size: 90, weight: .black, design: .rounded))
+                    Text("\(darts) bačenih strelica").foregroundStyle(.secondary)
+                    ViewThatFits {
+                        HStack { aroundButtons }
+                        VStack { aroundButtons }
+                    }
+                    .sportsButton(prominent: true).controlSize(.large)
+                    Button("Reset") { round = PracticeRound(player: player); finished = false }.sportsButton()
+                    Spacer()
+                }.padding()
             }
-            .sportsButton(prominent: true).controlSize(.large)
-            Button("Reset") { round = PracticeRound(player: player); finished = false }.sportsButton()
-            Spacer()
-        }.padding().alert("Krug završen sa \(darts) strelica!", isPresented: $finished) { Button("Ponovo") { round = PracticeRound(player: player) } }
+        }.alert("Krug završen sa \(darts) strelica!", isPresented: $finished) { Button("Ponovo") { round = PracticeRound(player: player) } }
+        .modeStats(ModeSnapshot(.around, [round.player], scores: [target]))
         .hubFrame(HubFrame(mode: "Around", names: [player.name], scores: [target], winner: finished ? 0 : nil,
             target: target, darts: darts, value: round.player.hits))
     }
@@ -363,21 +381,31 @@ private struct Bobs27View: View {
     }
 
     var body: some View {
-        VStack(spacing: 18) {
-            Text("BOB’S 27").font(.title.bold())
-            Text("\(score)").font(.system(size: 72, weight: .black, design: .rounded)).foregroundStyle(score < 0 ? DartPalette.red : .primary)
-            Text(target <= 20 ? "Gađaj D\(target)" : "Trening završen").font(.title2)
-            if target <= 20 {
-                Text("Strelica \(dart) od 3").foregroundStyle(.secondary)
-                ViewThatFits {
-                    HStack { bobsButtons }
-                    VStack { bobsButtons }
-                }
-                .sportsButton(prominent: true).controlSize(.large)
+        Group {
+            if usesFullScreens {
+                PracticeBoard(title: "BOB’S 27", value: String(score),
+                              subtitle: target <= 20 ? String(localized: "Gađaj D\(target)") : String(localized: "Trening završen"),
+                              detail: round.finished ? player.name : String(localized: "Strelica \(dart) od 3"),
+                              finished: round.finished, record: { throwDart(hit: $0) }, reset: { round = PracticeRound(player: player) })
+            } else {
+                VStack(spacing: 18) {
+                    Text("BOB’S 27").font(.title.bold())
+                    Text("\(score)").font(.system(size: 72, weight: .black, design: .rounded)).foregroundStyle(score < 0 ? DartPalette.red : .primary)
+                    Text(target <= 20 ? "Gađaj D\(target)" : "Trening završen").font(.title2)
+                    if target <= 20 {
+                        Text("Strelica \(dart) od 3").foregroundStyle(.secondary)
+                        ViewThatFits {
+                            HStack { bobsButtons }
+                            VStack { bobsButtons }
+                        }
+                        .sportsButton(prominent: true).controlSize(.large)
+                    }
+                    Button("Reset") { round = PracticeRound(player: player) }.sportsButton()
+                    Spacer()
+                }.padding()
             }
-            Button("Reset") { round = PracticeRound(player: player) }.sportsButton()
-            Spacer()
-        }.padding()
+        }
+        .modeStats(ModeSnapshot(.bobs, [round.player], scores: [score]))
         .hubFrame(HubFrame(mode: "Bob’s 27", names: [player.name], scores: [score], winner: round.finished ? 0 : nil,
             target: target, darts: round.player.darts, value: round.player.hits))
     }
@@ -393,21 +421,42 @@ private struct Bobs27View: View {
 private struct CheckoutPracticeView: View {
     let player: ModePlayer
     @State private var target = 40
+    @State private var initialized = false
+    @State private var best = 0
+    @State private var targets: [Int: TargetCount] = [:]
     @State private var attempts = 0
     @State private var completed = 0
     var body: some View {
-        VStack(spacing: 20) {
-            Text("CHECKOUT").font(.scoreNote.bold()).foregroundStyle(.secondary)
-            Text("\(target)").font(.system(size: 90, weight: .black, design: .rounded))
-            Text(CheckoutTable.suggestion(for: target, doubleOut: true) ?? String(localized: "Nema izlaza")).font(.title3).foregroundStyle(DartPalette.green)
-            Text("\(completed) od \(attempts) završeno").foregroundStyle(.secondary)
-            ViewThatFits {
-                HStack { checkoutButtons }
-                VStack { checkoutButtons }
-            }.sportsButton(prominent: true).controlSize(.large)
-            Button("Novi zadatak") { target = randomCheckout() }.sportsButton()
-            Spacer()
-        }.padding().onAppear { target = randomCheckout() }
+        Group {
+            if usesFullScreens {
+                PracticeBoard(title: "CHECKOUT", value: String(target),
+                              subtitle: CheckoutTable.suggestion(for: target, doubleOut: true) ?? String(localized: "Nema izlaza"),
+                              detail: String(localized: "\(completed) od \(attempts) završeno"),
+                              checkout: true, record: { next(success: $0) }, reset: { target = randomCheckout() })
+            } else {
+                VStack(spacing: 20) {
+                    Text("CHECKOUT").font(.scoreNote.bold()).foregroundStyle(.secondary)
+                    Text("\(target)").font(.system(size: 90, weight: .black, design: .rounded))
+                    Text(CheckoutTable.suggestion(for: target, doubleOut: true) ?? String(localized: "Nema izlaza")).font(.title3).foregroundStyle(DartPalette.green)
+                    Text("\(completed) od \(attempts) završeno").foregroundStyle(.secondary)
+                    ViewThatFits {
+                        HStack { checkoutButtons }
+                        VStack { checkoutButtons }
+                    }.sportsButton(prominent: true).controlSize(.large)
+                    Button("Novi zadatak") { target = randomCheckout() }.sportsButton()
+                    Spacer()
+                }.padding()
+            }
+        }.onAppear {
+            if !initialized { target = randomCheckout(); initialized = true }
+        }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                StatisticsLink(mode: .checkout, rows: [LiveRow(name: player.name, profile: player.profileID,
+                    metrics: [("Pokušaji", String(attempts)), ("Uspešni izlazi", String(completed)),
+                              ("Uspešnost", ModeSummary.rate(completed, attempts)), ("Najbolji izlaz", best > 0 ? String(best) : "—")], fields: targets)])
+            }
+        }
         .hubFrame(HubFrame(mode: "Checkout", names: [player.name], scores: [target],
             target: target, total: attempts, value: completed))
     }
@@ -417,8 +466,10 @@ private struct CheckoutPracticeView: View {
     }
     private func next(success: Bool) {
         ModeResults.shared.add(PracticeRound.checkout(player: player, target: target, success: success))
+        targets[target, default: TargetCount()].attempts += 1
+        if success { targets[target, default: TargetCount()].hits += 1 }
         attempts += 1
-        if success { completed += 1 }
+        if success { completed += 1; best = max(best, target) }
         target = randomCheckout()
     }
     private func randomCheckout() -> Int {
@@ -602,21 +653,28 @@ private struct HighscoreGame: View {
     @ObservedObject var store: HighscoreStore
     let reset: () -> Void
     var body: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                Text("RUNDA \(store.round) / \(store.rounds)").font(.scoreNote.bold()).foregroundStyle(.secondary)
-                scoreCards(names: store.names, scores: store.scores, active: store.active)
-                Text("\(Int(store.value))").font(.system(size: 72, weight: .black, design: .rounded))
-                Slider(value: $store.value, in: 0...180, step: 1).tint(DartPalette.red)
-                Stepper("Rezultat runde: \(Int(store.value))", value: $store.value, in: 0...180, step: 1)
-                Button("Potvrdi rundu") { store.submit() }.sportsButton(prominent: true).controlSize(.large)
-                Button("Nova igra", action: reset).sportsButton()
-            }.padding()
+        Group {
+            if usesFullScreens {
+                HighscoreBoard(store: store, reset: reset)
+            } else {
+                ScrollView {
+                    VStack(spacing: 18) {
+                        Text("RUNDA \(store.round) / \(store.rounds)").font(.scoreNote.bold()).foregroundStyle(.secondary)
+                        scoreCards(names: store.names, scores: store.scores, active: store.active)
+                        Text("\(Int(store.value))").font(.system(size: 72, weight: .black, design: .rounded))
+                        Slider(value: $store.value, in: 0...180, step: 1).tint(DartPalette.red)
+                        Stepper("Rezultat runde: \(Int(store.value))", value: $store.value, in: 0...180, step: 1)
+                        Button("Potvrdi rundu") { store.submit() }.sportsButton(prominent: true).controlSize(.large)
+                        Button("Nova igra", action: reset).sportsButton()
+                    }.padding()
+                }
+            }
         }
         .alert("Pobednik: \(winner(store.names, store.scores))", isPresented: $store.finished) { Button("Nova igra", action: reset) }
+        .modeStats(ModeSnapshot(.highscore, store.tracker.players, scores: store.scores))
         .hubFrame(HubFrame(mode: "Highscore", names: store.names, scores: store.scores, active: store.active,
             winner: store.finished ? store.scores.indices.max(by: { store.scores[$0] < store.scores[$1] }) : nil,
-            target: store.round, total: store.rounds, value: Int(store.value)))
+            target: store.round, total: store.rounds, value: Int(store.value), performance: store.tracker.players.map(TVPerformance.init)))
     }
 }
 
@@ -677,25 +735,32 @@ private struct ShanghaiGame: View {
     @ObservedObject var store: ShanghaiStore
     let reset: () -> Void
     var body: some View {
-        ScrollView {
-            VStack(spacing: 18) {
-                Text("CILJ").font(.scoreNote.bold()).foregroundStyle(.secondary)
-                Text("\(store.target)").font(.system(size: 88, weight: .black, design: .rounded))
-                scoreCards(names: store.names, scores: store.scores, active: store.active)
-                Text("Strelica \(store.darts + 1) od 3").foregroundStyle(.secondary)
-                HStack {
-                    Button("Miss") { store.hit(0) }
-                    Button("Single") { store.hit(1) }
-                    Button("Double") { store.hit(2) }
-                    Button("Triple") { store.hit(3) }
-                }.sportsButton(prominent: true)
-                Text("Shanghai = Single + Double + Triple u istoj rundi").font(.scoreNote).foregroundStyle(.secondary)
-                Button("Nova igra", action: reset).sportsButton()
-            }.padding()
+        Group {
+            if usesFullScreens {
+                ShanghaiBoard(store: store, reset: reset)
+            } else {
+                ScrollView {
+                    VStack(spacing: 18) {
+                        Text("CILJ").font(.scoreNote.bold()).foregroundStyle(.secondary)
+                        Text("\(store.target)").font(.system(size: 88, weight: .black, design: .rounded))
+                        scoreCards(names: store.names, scores: store.scores, active: store.active)
+                        Text("Strelica \(store.darts + 1) od 3").foregroundStyle(.secondary)
+                        HStack {
+                            Button("Miss") { store.hit(0) }
+                            Button("Single") { store.hit(1) }
+                            Button("Double") { store.hit(2) }
+                            Button("Triple") { store.hit(3) }
+                        }.sportsButton(prominent: true)
+                        Text("Shanghai = Single + Double + Triple u istoj rundi").font(.scoreNote).foregroundStyle(.secondary)
+                        Button("Nova igra", action: reset).sportsButton()
+                    }.padding()
+                }
+            }
         }
         .alert("Pobednik: \(store.winnerIndex.map { store.names[$0] } ?? "")", isPresented: Binding(get: { store.winnerIndex != nil }, set: { _ in })) { Button("Nova igra", action: reset) }
+        .modeStats(ModeSnapshot(.shanghai, store.tracker.players, scores: store.scores))
         .hubFrame(HubFrame(mode: "Shanghai", names: store.names, scores: store.scores, active: store.active,
-            winner: store.winnerIndex, target: store.target, darts: store.darts, marks: [store.hits.sorted()]))
+            winner: store.winnerIndex, target: store.target, darts: store.darts, marks: [store.hits.sorted()], performance: store.tracker.players.map(TVPerformance.init)))
     }
 }
 
@@ -719,6 +784,11 @@ final class KillerStore: ObservableObject {
     func hit(player target: Int?) {
         guard winnerIndex == nil else { return }
         let wasKiller = marks[active] == 3
+        if wasKiller {
+            tracker.players[active].attacks = (tracker.players[active].attacks ?? 0) + 1
+            let hit = target.map { $0 != active && lives[$0] > 0 } ?? false
+            tracker.players[active].attackHits = (tracker.players[active].attackHits ?? 0) + (hit ? 1 : 0)
+        }
         tracker.players[active].record(target: target.map { numbers[$0] }, multiplier: target == nil ? 0 : multiplier)
         if let target, lives[target] > 0 {
             if marks[active] < 3, target == active { marks[active] = min(3, marks[active] + multiplier) }
@@ -763,59 +833,47 @@ private struct KillerGame: View {
     @ObservedObject var store: KillerStore
     let reset: () -> Void
     var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                Picker("Množilac", selection: $store.multiplier) {
-                    Text("Single").tag(1); Text("Double").tag(2); Text("Triple").tag(3)
-                }.pickerStyle(.segmented)
-                ForEach(store.names.indices, id: \.self) { index in
-                    Button { store.hit(player: index) } label: {
-                        HStack {
-                            Text("\(store.numbers[index])").font(.title.bold()).frame(width: 42)
-                            VStack(alignment: .leading) {
-                                Text(store.names[index]).font(.scoreHeading)
-                                Text(store.marks[index] == 3 ? "KILLER" : "Oznake: \(store.marks[index])/3").font(.scoreNote).foregroundStyle(store.marks[index] == 3 ? DartPalette.red : .secondary)
-                            }
-                            Spacer(); Text(String(repeating: "♥", count: store.lives[index])).foregroundStyle(DartPalette.red)
-                        }.padding().background(index == store.active ? DartPalette.red.opacity(0.13) : .gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
-                    }.buttonStyle(.plain).disabled(store.lives[index] == 0)
+        Group {
+            if usesFullScreens {
+                KillerBoard(store: store, reset: reset)
+            } else {
+                ScrollView {
+                    VStack(spacing: 16) {
+                        Picker("Množilac", selection: $store.multiplier) {
+                            Text("Single").tag(1); Text("Double").tag(2); Text("Triple").tag(3)
+                        }.pickerStyle(.segmented)
+                        ForEach(store.names.indices, id: \.self) { index in
+                            Button { store.hit(player: index) } label: {
+                                HStack {
+                                    Text("\(store.numbers[index])").font(.title.bold()).frame(width: 42)
+                                    VStack(alignment: .leading) {
+                                        Text(store.names[index]).font(.scoreHeading)
+                                        Text(store.marks[index] == 3 ? "KILLER" : "Oznake: \(store.marks[index])/3").font(.scoreNote).foregroundStyle(store.marks[index] == 3 ? DartPalette.red : .secondary)
+                                    }
+                                    Spacer(); Text(String(repeating: "♥", count: store.lives[index])).foregroundStyle(DartPalette.red)
+                                }.padding().background(index == store.active ? DartPalette.red.opacity(0.13) : .gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                            }.buttonStyle(.plain).disabled(store.lives[index] == 0)
+                        }
+                        Button("Miss") { store.hit(player: nil) }.sportsButton()
+                        Text("Strelica \(store.darts + 1) od 3").foregroundStyle(.secondary)
+                        Button("Nova igra", action: reset).sportsButton()
+                    }.padding()
                 }
-                Button("Miss") { store.hit(player: nil) }.sportsButton()
-                Text("Strelica \(store.darts + 1) od 3").foregroundStyle(.secondary)
-                Button("Nova igra", action: reset).sportsButton()
-            }.padding()
+            }
         }
         .alert("Pobednik: \(store.winnerIndex.map { store.names[$0] } ?? "")", isPresented: Binding(get: { store.winnerIndex != nil }, set: { _ in })) { Button("Nova igra", action: reset) }
+        .modeStats(ModeSnapshot(.killer, store.tracker.players, scores: store.lives))
         .hubFrame(HubFrame(mode: "Killer", names: store.names, scores: store.lives, active: store.active,
-            winner: store.winnerIndex, darts: store.darts, marks: zip(store.numbers, store.marks).map { [$0.0, $0.1] }))
+            winner: store.winnerIndex, darts: store.darts, marks: zip(store.numbers, store.marks).map { [$0.0, $0.1] }, performance: store.tracker.players.map(TVPerformance.init)))
     }
 }
 
 @ViewBuilder
 private func scoreCards(names: [String], scores: [Int], active: Int) -> some View {
-    #if os(macOS)
-    HStack(spacing: 12) {
-        ForEach(names.indices, id: \.self) { index in
-            let current = index == active
-            VStack(spacing: 8) {
-                HStack {
-                    if current { Image(systemName: "arrowtriangle.right.fill").foregroundStyle(DartPalette.red).accessibilityLabel("Na potezu") }
-                    Text(names[index]).font(.scoreHeading).lineLimit(1).minimumScaleFactor(0.65)
-                }
-                Text(verbatim: String(scores[index]))
-                    .font(.system(size: 46, weight: .heavy, design: .rounded)).monospacedDigit()
-            }
-            .frame(maxWidth: .infinity).padding()
-            .sportsSurface(radius: 18)
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(current ? DartPalette.red : .clear, lineWidth: 3))
-        }
-    }
-    #else
     ForEach(names.indices, id: \.self) { index in
         HStack { Text(names[index]).fontWeight(index == active ? .bold : .regular); Spacer(); Text("\(scores[index])").font(.title2.bold()).monospacedDigit() }
             .padding().background(index == active ? DartPalette.red.opacity(0.13) : .gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
     }
-    #endif
 }
 
 private func winner(_ names: [String], _ scores: [Int]) -> String {

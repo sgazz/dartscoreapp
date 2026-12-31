@@ -101,6 +101,7 @@ function Score({
     return (
       <Modes
         b={s.mode}
+        statistics={pref.mode === "statistics"}
         route={s.checkout}
         clock={pref.clock}
         sr={pref.language === "sr"}

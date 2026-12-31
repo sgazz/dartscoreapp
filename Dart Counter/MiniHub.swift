@@ -721,6 +721,18 @@ struct HubSettings: View {
     }
 }
 
+struct TVPerformance: Encodable, Equatable {
+    let darts, hits, marks, eliminations, best, count: Int
+    init(_ p: ModePlayer) {
+        darts = p.darts
+        hits = p.hits
+        marks = p.marks
+        eliminations = p.eliminations
+        best = p.rounds.max() ?? 0
+        count = p.rounds.count
+    }
+}
+
 struct HubFrame: Encodable, Equatable {
     let mode: String
     let names: [String]
@@ -733,6 +745,7 @@ struct HubFrame: Encodable, Equatable {
     var value = 0
     var marks: [[Int]] = []
     var rounds: [[[String]]] = []
+    var performance: [TVPerformance]?
 }
 
 extension View {
