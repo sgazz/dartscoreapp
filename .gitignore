@@ -22,3 +22,20 @@ Package.resolved
 # Playgrounds
 timeline.xctimeline
 playground.xcworkspace
+
+# Local MiniHub development
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+node_modules/
+dist/
+*.sqlite*
+*.pem
+*.key
+*.age
+backups/
+playwright-report/
+test-results/
