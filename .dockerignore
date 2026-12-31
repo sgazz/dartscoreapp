@@ -1,0 +1,16 @@
+*
+!backend/
+!backend/**
+!web-scoreboard/
+!web-scoreboard/src/
+!web-scoreboard/src/**
+!web-scoreboard/index.html
+!web-scoreboard/package*.json
+!web-scoreboard/tsconfig.json
+!infrastructure/
+!infrastructure/backup.py
+!infrastructure/Caddyfile
+**/.env*
+**/__pycache__
+**/*.key
+**/*.pem

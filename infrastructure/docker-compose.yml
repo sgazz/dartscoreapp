@@ -1,0 +1,72 @@
+name: dartcounter
+services:
+  dartcounter-db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: darts
+      POSTGRES_DB: darts
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?required}
+    volumes:
+      - data:/var/lib/postgresql/data
+    networks: [storage]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "darts"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  dartcounter-api:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+      target: api
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+psycopg://darts:${DB_PASSWORD:?required}@dartcounter-db/darts
+      ORIGIN: ${ORIGIN:?required}
+    networks: [storage, frontend]
+    depends_on:
+      dartcounter-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 10s
+      retries: 10
+  dartcounter-scoreboard:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+      target: scoreboard
+    restart: unless-stopped
+    depends_on:
+      dartcounter-api:
+        condition: service_healthy
+    ports:
+      - "${LAN_IP:?required}:${HTTPS_PORT:-8443}:8443"
+    volumes:
+      - ${TLS_DIR:?required}:/certs:ro
+    networks: [frontend]
+  dartcounter-backup:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+      target: backup
+    restart: unless-stopped
+    environment:
+      PGHOST: dartcounter-db
+      PGUSER: darts
+      PGDATABASE: darts
+      PGPASSWORD: ${DB_PASSWORD:?required}
+      AGE_RECIPIENT: ${AGE_RECIPIENT:?required}
+    depends_on:
+      dartcounter-api:
+        condition: service_healthy
+    volumes:
+      - ${BACKUP_DIR:?required}:/backups
+    networks: [storage]
+networks:
+  storage:
+    internal: true
+  frontend: {}
+volumes:
+  data: {}

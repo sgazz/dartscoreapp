@@ -1,0 +1,22 @@
+{
+    auto_https off
+}
+:8443 {
+    tls /certs/fullchain.pem /certs/privkey.pem
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy no-referrer
+        Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss:; frame-ancestors 'none'; base-uri 'none'"
+    }
+    request_body {
+        max_size 32MB
+    }
+    handle /api/v1/* {
+        reverse_proxy dartcounter-api:8000
+    }
+    handle {
+        root * /srv
+        redir / /darts/
+        file_server
+    }
+}
