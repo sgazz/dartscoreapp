@@ -28,3 +28,11 @@ Linux container regression against the isolated dartcheck database passed all 11
 The unsigned macOS build passed. Swift Testing ran 51 tests in nine suites on the iPad simulator. Tests checked the packaged background mode and identifier, consent isolation across account and server changes, report decoding and the completion callback for all nine modes. Synthetic merges, duplicate submissions and store reloads did not trigger extra callbacks. OS wake timing, locked-device renewal and signed physical device operation are unverified.
 
 A fresh PostgreSQL test database passed 17 backend tests with the existing Starlette warning. Fixtures covered ten categories, profile identity, weighted metrics, trends, periods, tombstones, abandoned games, checkout target 170 and workspace isolation. Chromium passed mobile statistics, replay, checkout, pairing, revocation, six viewports and profile conflicts. The replay test waits for the loaded match options. The Kotlin suite passed four JVM tests and strict TypeScript checking passed. LAN checks used anonymous requests and asset comparison only.
+
+## Maps and television controls
+
+The unsigned macOS build passed. Swift Testing passed 52 tests on the simulator, including bull, miss and ring filtering. A fresh PostgreSQL database passed 19 backend tests including historical head traversal, cross-workspace isolation, live undo and mixed aggregate visits. Four Kotlin JVM tests passed and the TypeScript client type-checked.
+
+Chromium exercised a synthetic 501 game with a 180, an aggregate visit and a 170 checkout. The final filtered report contained five T20 and one inner bull. The test checked fullscreen where available, a simulated wake lock, clock visibility, disabled score animations, oscillator counts across WebSocket reconnection, and checkout priority. It also covered the mobile target matrix. Replay, pairing, six display sizes, conflict handling and eight additional mode fixtures passed. Actual TV speakers, hardware wake locks and physical LAN clients remain unverified.
+
+Two synthetic backup checks passed. A read-only check on MiniHub verified one matching encrypted dump and checksum, without decrypting it.
