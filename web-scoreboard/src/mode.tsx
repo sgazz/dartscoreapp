@@ -1,3 +1,4 @@
+import { Clock } from "./features";
 import { Board } from "./board";
 export type ModeFrame = {
   mode: string;
@@ -17,11 +18,13 @@ export function Modes({
   route,
   sr,
   online,
+  clock,
 }: {
   b: ModeFrame;
   route: string[];
   sr: boolean;
   online: boolean;
+  clock?: boolean;
 }) {
   const t = (a: string, c: string) => (sr ? c : a);
   const practice = ["Around", "Bob’s 27", "Checkout"].includes(b.mode);
@@ -42,6 +45,7 @@ export function Modes({
         <b className="logo">
           ◎ DARTSCORE <b>ULTIMA</b>
         </b>
+        {clock && <Clock />}
         <b>{b.mode}</b>
         <b className={online ? "green" : "red"}>
           {online ? t("LIVE", "UŽIVO") : t("OFFLINE", "BEZ VEZE")}

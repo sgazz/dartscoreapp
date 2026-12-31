@@ -58,6 +58,10 @@ try {
   await p.getByText("Eliminations", { exact: true }).waitFor();
   assert.equal(await p.locator(".reports svg").count(), 1);
   assert.equal(await p.locator(".reports progress").count(), 1);
+  assert.equal(
+    await p.locator(".target-grid .mid strong").textContent(),
+    "66%",
+  );
   console.log("Mobile web statistics and trend passed");
 } finally {
   await browser.close();

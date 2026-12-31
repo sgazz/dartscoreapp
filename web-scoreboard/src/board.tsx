@@ -1,3 +1,4 @@
+import { useState } from "react";
 const order = [
   20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5,
 ];
@@ -33,8 +34,27 @@ function sector(i: number, r: number, R: number) {
     "Z",
   ].join(" ");
 }
-export function Board({ route }: { route: string[] }) {
+export function Board({ route, heat }: { route: string[]; heat?: Heat }) {
+  const counts = Object.fromEntries(
+    Object.entries(heat ?? {}).map(([k, n]) => [labelFor(k), n]),
+  );
+  const peak = Math.max(
+    1,
+    ...Object.entries(counts)
+      .filter(([k]) => k !== "MISS")
+      .map(([, n]) => n),
+  );
   function mark(label: string, base: string) {
+    if (heat) {
+      const intensity = Math.sqrt((counts[label] ?? 0) / peak);
+      return intensity
+        ? "hsl(" +
+            (185 - 150 * intensity) +
+            ",90%," +
+            (28 + 34 * intensity) +
+            "%)"
+        : "#172733";
+    }
     return colors[route.indexOf(label)] || base;
   }
   return (
@@ -42,7 +62,7 @@ export function Board({ route }: { route: string[] }) {
       className="board"
       viewBox="-232 -232 464 464"
       role="img"
-      aria-label={route.join(" → ")}
+      aria-label={heat ? "Hit map" : route.join(" → ")}
     >
       <circle r="209" fill="#080e13" stroke="#48535c" strokeWidth="2" />
       {order.map((n, i) => {
@@ -69,7 +89,13 @@ export function Board({ route }: { route: string[] }) {
                 )}
                 stroke="#10161b"
                 strokeWidth=".8"
-              />
+              >
+                {heat && (
+                  <title>
+                    {m + n} · {counts[m + n] ?? 0}
+                  </title>
+                )}
+              </path>
             ))}
             <text
               x={x}
@@ -84,8 +110,12 @@ export function Board({ route }: { route: string[] }) {
           </g>
         );
       })}
-      <circle r="16" fill={mark("25", "#205344")} />
-      <circle r="6.35" fill={mark("Bull", "#702831")} />
+      <circle r="16" fill={mark("25", "#205344")}>
+        {heat && <title>25 · {counts["25"] ?? 0}</title>}
+      </circle>
+      <circle r="6.35" fill={mark("Bull", "#702831")}>
+        {heat && <title>Bull · {counts.Bull ?? 0}</title>}
+      </circle>
       {Array.from(new Set(route)).map((t) => {
         const bull = t === "Bull" || t === "25";
         const angle = bull ? 90 : order.indexOf(Number(t.slice(1))) * 18;
@@ -143,5 +173,59 @@ export function Board({ route }: { route: string[] }) {
         );
       })}
     </svg>
+  );
+}
+export type Heat = Record<string, number>;
+export function labelFor(key: string) {
+  const n = Number(key),
+    segment = Math.floor(n / 4),
+    ring = n % 4;
+  return !segment
+    ? "MISS"
+    : segment === 25
+      ? ring === 2
+        ? "Bull"
+        : "25"
+      : " SDT"[ring] + segment;
+}
+export function HeatReport({ heat }: { heat: Heat }) {
+  const [ring, setRing] = useState(0);
+  const entries = Object.entries(heat)
+    .filter(([key]) => !ring || (+key > 3 && +key % 4 === ring))
+    .sort((a, b) => b[1] - a[1]);
+  const count = entries.reduce((sum, [, v]) => sum + v, 0);
+  return (
+    <section className="heat-report">
+      <h3>Hit map · Mapa pogodaka</h3>
+      {Object.keys(heat).length === 0 ? (
+        <p>No individual darts recorded · Nema pojedinačnih pogodaka.</p>
+      ) : (
+        <>
+          <select
+            aria-label="Ring"
+            value={ring}
+            onChange={(e) => setRing(Number(e.target.value))}
+          >
+            {["All", "Single", "Double", "Triple"].map((name, i) => (
+              <option key={name} value={i}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <span> {count} darts</span>
+          <Board route={[]} heat={Object.fromEntries(entries)} />
+          <div className="heat-legend">
+            Low <i /> High
+          </div>
+          <ol>
+            {entries.map(([key, n]) => (
+              <li key={key}>
+                <b>{labelFor(key)}</b> {n} · {((100 * n) / count).toFixed(1)}%
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </section>
   );
 }

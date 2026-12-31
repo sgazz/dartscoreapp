@@ -2,9 +2,11 @@ import { Modes, type ModeFrame } from "./mode";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QRCodeSVG } from "qrcode.react";
-import { Board, colors } from "./board";
+import { Clock, Signals, ScreenTools } from "./features";
+import { Board, colors, HeatReport, labelFor, type Heat } from "./board";
 import "./style.css";
 type Player = {
+  heat?: Heat;
   name: string;
   score: number;
   legs: number;
@@ -37,6 +39,10 @@ type Game = {
   previous?: { total: number };
 };
 type Settings = {
+  sound?: boolean;
+  animation?: boolean;
+  clock?: boolean;
+  heatmap?: boolean;
   mode?: string;
   language?: string;
   safe?: number;
@@ -96,6 +102,7 @@ function Score({
       <Modes
         b={s.mode}
         route={s.checkout}
+        clock={pref.clock}
         sr={pref.language === "sr"}
         online={online}
       />
@@ -108,6 +115,19 @@ function Score({
   const detail = mode === "statistics" || over;
   const route = s.checkout || [];
   const board = route.length > 0 && mode === "checkout" && pref.board !== false;
+  const heat = s.players[s.active]?.heat;
+  const showHeat =
+    !board &&
+    pref.heatmap &&
+    heat &&
+    Object.keys(heat).length > 0 &&
+    s.status === "active" &&
+    !minimal;
+  const peakHit =
+    heat &&
+    Object.entries(heat)
+      .filter(([key]) => +key > 3)
+      .sort((a, b) => b[1] - a[1])[0];
   const count = s.players.length;
   const winner = s.winner == null ? "" : s.players[s.winner].name;
   const note =
@@ -136,7 +156,7 @@ function Score({
         "tv " +
         (minimal ? "minimal " : "") +
         (detail ? "details " : "") +
-        (board ? "hasboard" : "")
+        (board || showHeat ? "hasboard" : "")
       }
       style={
         {
@@ -147,6 +167,7 @@ function Score({
     >
       <header>
         <Logo />
+        {pref.clock && <Clock />}
         <strong>
           {s.game} · {s.doubleOut ? "DOUBLE OUT" : "STRAIGHT OUT"}
         </strong>
@@ -166,7 +187,14 @@ function Score({
                 <small>{t("THROWING", "NA POTEZU")}</small>
               )}
             </div>
-            <div className="digits">{p.score}</div>
+            <div
+              key={p.score}
+              className={
+                pref.animation === false ? "digits" : "digits score-pop"
+              }
+            >
+              {p.score}
+            </div>
             <div className="metrics">
               <b>
                 SET {p.sets}/{s.sets}
@@ -200,8 +228,8 @@ function Score({
           <>
             <div className="visit">
               <div className="caption">
-                {note || t("VISIT", "RUNDA")} <b>{s.total}</b>
-                {s.previous && (
+                {note || t("VISIT", "RUNDA")} {!note && <b>{s.total}</b>}
+                {s.previous && !note && (
                   <span>
                     {" "}
                     · {t("LAST", "PRETHODNA")} {s.previous.total}
@@ -241,6 +269,16 @@ function Score({
               </div>
             )}
             {board && <Board route={route} />}
+            {showHeat && (
+              <div className="live-heat">
+                <Board route={[]} heat={heat} />
+                <small>
+                  {peakHit
+                    ? labelFor(peakHit[0]) + " × " + peakHit[1]
+                    : "MISS × " + heat["1"]}
+                </small>
+              </div>
+            )}
           </>
         )}
       </footer>
@@ -325,6 +363,10 @@ function Display() {
         document.documentElement.requestFullscreen?.().catch(() => {})
       }
     >
+      <ScreenTools
+        paired={!!data.state}
+        sr={data.settings?.language === "sr"}
+      />
       {data.state?.status === "waiting" ? (
         <main className="pair">
           <Logo />
@@ -357,6 +399,25 @@ function Display() {
           )}
         </main>
       )}
+      {data.state && (
+        <Signals
+          id={data.state.matchId}
+          rev={data.state.revision}
+          enabled={data.settings?.sound === true}
+          online={online}
+          sr={data.settings?.language === "sr"}
+          signal={
+            ["leg", "set", "completed"].includes(data.state.status) ||
+            ["leg.completed", "set.completed"].includes(data.state.event)
+              ? "win"
+              : data.state.event === "bust.detected"
+                ? "bust"
+                : data.state.previous?.total === 180
+                  ? "180"
+                  : ""
+          }
+        />
+      )}
       {!online && (
         <aside>
           Reconnecting · Povezivanje…{" "}
@@ -374,6 +435,7 @@ type Result = {
 };
 type Device = { id: string; device: string; deadline: string };
 type Report = {
+  heat?: Heat;
   mode: string;
   player: string;
   name: string;
@@ -451,6 +513,9 @@ function AdvancedStats({
           <h3>
             {row.mode} · {row.name} · {row.count}
           </h3>
+          {row.mode === "X01" && (
+            <HeatReport key={key(row)} heat={row.heat ?? {}} />
+          )}
           <dl>
             {Object.entries(row.metrics).map(([k, v]) => (
               <div key={k}>
@@ -483,15 +548,40 @@ function AdvancedStats({
               </svg>
             </figure>
           )}
-          {row.targets.map((t) => (
-            <label key={t.target}>
-              {t.target === "25" && row.mode !== "Checkout Practice"
-                ? "Bull"
-                : t.target}{" "}
-              · {t.hits}/{t.attempts}{" "}
-              <progress value={t.hits} max={t.attempts} />
-            </label>
-          ))}
+          {row.targets.length > 0 && (
+            <>
+              <h3>Target success · Uspešnost po cilju</h3>
+              <div className="target-grid">
+                {row.targets.map((t) => {
+                  const rate = t.hits / t.attempts;
+                  return (
+                    <div
+                      key={t.target}
+                      className={
+                        rate >= 0.7 ? "strong" : rate >= 0.4 ? "mid" : "low"
+                      }
+                    >
+                      <b>
+                        {t.target === "25" && row.mode !== "Checkout Practice"
+                          ? "Bull"
+                          : t.target}
+                      </b>
+                      <strong>{Math.floor(rate * 100)}%</strong>
+                      <small>
+                        {t.hits} / {t.attempts}
+                      </small>
+                      <progress
+                        aria-label={t.target}
+                        value={t.hits}
+                        max={t.attempts}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+              <small>Red &lt; 40% · Amber 40–69% · Green ≥ 70%</small>
+            </>
+          )}
         </>
       )}
     </details>
@@ -1015,6 +1105,10 @@ function Controller() {
                                 scale: Number(f.get("scale")),
                                 board: f.has("board"),
                                 route: f.has("route"),
+                                clock: f.has("clock"),
+                                animation: f.has("animation"),
+                                heatmap: f.has("heatmap"),
+                                sound: f.has("sound"),
                                 language: f.get("language"),
                               },
                               "PUT",
@@ -1066,6 +1160,27 @@ function Controller() {
                           <option value="en">English</option>
                           <option value="sr">Srpski</option>
                         </select>
+                        {(
+                          ["heatmap", "clock", "sound", "animation"] as const
+                        ).map((k) => (
+                          <label key={k}>
+                            <input
+                              name={k}
+                              type="checkbox"
+                              defaultChecked={
+                                d.settings[k] ?? k === "animation"
+                              }
+                            />
+                            {
+                              {
+                                heatmap: "X01 hit map",
+                                clock: "Clock",
+                                sound: "Sound cues",
+                                animation: "Score animation",
+                              }[k]
+                            }
+                          </label>
+                        ))}
                         <button>Apply</button>
                       </form>
                     </details>

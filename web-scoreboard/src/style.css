@@ -348,3 +348,33 @@ button:disabled {
 .reports figure { margin:1rem 0; max-width:620px; }
 .reports label { display:flex; justify-content:space-between; gap:1rem; margin:0.45rem 0; }
 .reports progress { accent-color:#3adeaa; width:55%; }
+.heat-report .board { display:block; width:min(100%,390px); height:auto; margin:auto; }
+.heat-report ol {display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;list-style:none;padding:0}
+.heat-report li {background:#192630;padding:8px;border-radius:8px;font-variant-numeric:tabular-nums}
+.heat-report li b {color:#ffcb66}
+.heat-legend {display:flex;justify-content:center;align-items:center;gap:10px}
+.heat-legend i {width:35%;height:8px;background:linear-gradient(90deg,#0d828d,#21ce68,#f5e339,#ffa947);border-radius:5px}
+.live-heat {height:100%;display:flex;flex-direction:column;align-items:center;font-size:2vmin}
+.live-heat .board {height:88%;width:27vmin}
+.tvclock {font-variant-numeric:tabular-nums;color:#ffdc55}
+.tv-sound {position:fixed;right:1vmin;bottom:1vmin;z-index:5;background:#163436;color:white;border:1px solid #359c85;border-radius:1rem;font-size:2vmin;padding:.6vmin 1vmin}
+@media (prefers-reduced-motion:no-preference) {
+.score-pop { animation:score-pop .32s ease-out; }
+@keyframes score-pop {from{color:#ffda6c}to{color:inherit}}
+}
+
+.live-heat small {font-size:2.65vmin;color:#ffdc55;font-weight:900;line-height:1}
+.live-heat .board {height:84%}
+
+.target-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin-bottom:10px}
+.target-grid div {display:grid;gap:5px;text-align:center;padding:10px;background:#502932;border-radius:10px}
+.target-grid .mid {background:#5c411c}
+.target-grid .strong {background:#124939}
+.target-grid strong {font-size:1.4rem}
+.target-grid progress {width:100%}
+
+.screen-tools {position:fixed;z-index:6;left:1vmin;bottom:1vmin;display:flex;gap:.4rem;opacity:0;transition:opacity .15s;align-items:center}
+.screen-tools.shown,.screen-tools:hover,.screen-tools:focus-visible {opacity:1}
+.screen-tools button,.screen-tools span {font-size:clamp(12px,1.55vmin,24px);background:#142733;color:white;padding:.45em .7em;border-radius:.65em;border:1px solid #465768}
+.screen-tools button[aria-pressed=true]{background:#055b39}
+.screen-tools button:focus-visible {outline:3px solid #ffdc55}
