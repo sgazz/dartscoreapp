@@ -88,10 +88,10 @@
         }
       }
     },
-    "/api/v1/devices": {
-      "get": {
-        "summary": "Devices",
-        "operationId": "devices_api_v1_devices_get",
+    "/api/v1/sessions/logout": {
+      "post": {
+        "summary": "Logout",
+        "operationId": "logout_api_v1_sessions_logout_post",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -104,22 +104,36 @@
         }
       }
     },
-    "/api/v1/devices/{sid}": {
-      "delete": {
-        "summary": "Revoke",
-        "operationId": "revoke_api_v1_devices__sid__delete",
-        "parameters": [
-          {
-            "name": "sid",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Sid"
+    "/api/v1/statistics": {
+      "get": {
+        "summary": "Statistics",
+        "operationId": "statistics_api_v1_statistics_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
             }
           }
-        ],
+        }
+      }
+    },
+    "/api/v1/users/password": {
+      "post": {
+        "summary": "Password",
+        "operationId": "password_api_v1_users_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -156,9 +170,79 @@
             }
           }
         }
+      },
+      "post": {
+        "summary": "Space",
+        "operationId": "space_api_v1_workspaces_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Workspace"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/members/{account}": {
+      "delete": {
+        "summary": "Remove",
+        "operationId": "remove_api_v1_members__account__delete",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Account"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
       "put": {
         "summary": "Grant",
         "operationId": "grant_api_v1_members__account__put",
@@ -185,6 +269,60 @@
               ],
               "type": "string",
               "title": "Role"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/devices": {
+      "get": {
+        "summary": "Devices",
+        "operationId": "devices_api_v1_devices_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/devices/{sid}": {
+      "delete": {
+        "summary": "Revoke",
+        "operationId": "revoke_api_v1_devices__sid__delete",
+        "parameters": [
+          {
+            "name": "sid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Sid"
             }
           }
         ],
@@ -1119,6 +1257,27 @@
         ],
         "title": "Operation"
       },
+      "PasswordChange": {
+        "properties": {
+          "current": {
+            "type": "string",
+            "maxLength": 256,
+            "title": "Current"
+          },
+          "replacement": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 12,
+            "title": "Replacement"
+          }
+        },
+        "type": "object",
+        "required": [
+          "current",
+          "replacement"
+        ],
+        "title": "PasswordChange"
+      },
       "Settings": {
         "properties": {
           "mode": {
@@ -1292,6 +1451,21 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "Workspace": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "Workspace"
       }
     }
   }

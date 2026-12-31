@@ -133,6 +133,8 @@ def play(s, a):
                 double
                 and any(v - d in TOTALS[used - 1] for d in [*range(2, 41, 2), 50])
             )
+    if a.kind == "dart" and s["doubleOut"] and p["score"] <= 50 and double:
+        p["attempts"] = p.get("attempts", 0) + 1
     p["score"] -= v
     s["total"] += v
     bust = (
@@ -146,11 +148,23 @@ def play(s, a):
     if bust:
         p["score"] += s["total"]
     points = 0 if bust else s["total"]
+    if p["thrown"] + used <= 9:
+        p["firstPoints"] = p.get("firstPoints", 0) + points
+        p["f9"] = p["firstPoints"] * 3 / (p["thrown"] + used)
+    if p["score"] == 0 and (a.kind == "dart" or double):
+        p["hits"] = p.get("hits", 0) + 1
+        if a.kind != "dart":
+            p["attempts"] = p.get("attempts", 0) + 1
+    if p.get("attempts"):
+        p["co"] = 100 * p.get("hits", 0) / p["attempts"]
     p["points"] += points
     p["thrown"] += used
-    p["average"] = round(p["points"] * 3 / p["thrown"], 2)
+    p["average"] = p["points"] * 3 / p["thrown"]
     for key, limit in [("tons", 100), ("big", 140), ("maxima", 180)]:
-        p[key] += int(points >= limit)
+        p[key] += int(
+            points >= limit
+            and (key == "maxima" or points < (140 if key == "tons" else 180))
+        )
     s["previous"] = dict(player=s["active"], darts=s["darts"], total=points)
     s.update(darts=[], total=0, event="bust.detected" if bust else "visit.completed")
     if p["score"]:

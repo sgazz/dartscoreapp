@@ -372,12 +372,21 @@ function Controller() {
     [login, ready] = useState(false),
     [busy, lock] = useState(false),
     [err, error] = useState(""),
+    [profiles, people] = useState<{ id: string; payload: { name: string } }[]>(
+      [],
+    ),
+    [game, format] = useState(501),
+    [doubleOut, rules] = useState(true),
+    [legs, length] = useState(2),
     [names, edit] = useState("Ana, Marko"),
     [m, multi] = useState(1),
-    [screens, show] = useState<{ id: string; settings: Settings }[]>([]);
+    [screens, show] = useState<
+      { id: string; match: string; settings: Settings }[]
+    >([]);
   async function load() {
     const rows = await request("matches");
     list(rows);
+    people(await request("profiles"));
     show(await request("displays"));
     ready(true);
     select(
@@ -402,13 +411,19 @@ function Controller() {
       lock(false);
     }
   }
-  function move(kind: string, value = 0, multiplier = 1) {
+  function move(
+    kind: string,
+    value = 0,
+    multiplier = 1,
+    used = 3,
+    double = false,
+  ) {
     run(async () => {
       select(
         await request("matches/" + s!.matchId + "/events", {
           base: s!.revision,
           op: uuid(),
-          action: { kind, value, multiplier },
+          action: { kind, value, multiplier, used, double },
         }),
       );
       multi(1);
@@ -442,6 +457,58 @@ function Controller() {
           </form>
         ) : (
           <>
+            <div>
+              <button
+                onClick={() =>
+                  run(async () => {
+                    await request("sessions/logout", {});
+                    location.reload();
+                  })
+                }
+              >
+                Sign out
+              </button>
+              <select
+                aria-label="Game"
+                value={game}
+                onChange={(e) => format(+e.target.value)}
+              >
+                {[301, 501, 701].map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+              <label>
+                Legs
+                <select value={legs} onChange={(e) => length(+e.target.value)}>
+                  {[1, 2, 3].map((n) => (
+                    <option key={n}>{n}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={doubleOut}
+                  onChange={(e) => rules(e.target.checked)}
+                />{" "}
+                Double out
+              </label>
+            </div>
+            {profiles.length > 0 && (
+              <details>
+                <summary>Profiles</summary>
+                {profiles.map((p) => (
+                  <button
+                    key={p.id}
+                    onClick={() =>
+                      edit((names ? names + ", " : "") + p.payload.name)
+                    }
+                  >
+                    {p.payload.name}
+                  </button>
+                ))}
+              </details>
+            )}
             <input
               value={names}
               onChange={(e) => edit(e.target.value)}
@@ -450,11 +517,18 @@ function Controller() {
             <button
               onClick={() =>
                 run(async () =>
-                  select(await request("matches", { names: names.split(",") })),
+                  select(
+                    await request("matches", {
+                      names: names.split(","),
+                      game,
+                      doubleOut,
+                      legs,
+                    }),
+                  ),
                 )
               }
             >
-              + 501
+              + {game}
             </button>
             {s && (
               <>
@@ -514,6 +588,75 @@ function Controller() {
                         <option key={x}>{x}</option>
                       ))}
                     </select>
+                    <details>
+                      <summary>TV settings</summary>
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const f = new FormData(e.currentTarget);
+                          run(() =>
+                            request(
+                              "displays/" + d.id + "/" + s.matchId,
+                              {
+                                ...d.settings,
+                                safe: Number(f.get("safe")),
+                                scale: Number(f.get("scale")),
+                                board: f.has("board"),
+                                route: f.has("route"),
+                                language: f.get("language"),
+                              },
+                              "PUT",
+                            ),
+                          );
+                        }}
+                      >
+                        <label>
+                          Safe area (%)
+                          <input
+                            name="safe"
+                            type="number"
+                            min="0"
+                            max="8"
+                            defaultValue={d.settings.safe ?? 3}
+                          />
+                        </label>
+                        <label>
+                          Scale
+                          <input
+                            name="scale"
+                            type="number"
+                            min=".75"
+                            max="1.1"
+                            step=".05"
+                            defaultValue={d.settings.scale ?? 1}
+                          />
+                        </label>
+                        <label>
+                          <input
+                            type="checkbox"
+                            name="board"
+                            defaultChecked={d.settings.board !== false}
+                          />
+                          Board
+                        </label>
+                        <label>
+                          <input
+                            type="checkbox"
+                            name="route"
+                            defaultChecked={d.settings.route !== false}
+                          />
+                          Checkout text
+                        </label>
+                        <select
+                          name="language"
+                          defaultValue={d.settings.language ?? "en"}
+                        >
+                          <option value="en">English</option>
+                          <option value="sr">Srpski</option>
+                        </select>
+                        <button>Apply</button>
+                      </form>
+                    </details>
                     <button
                       onClick={() =>
                         run(() =>
@@ -538,6 +681,31 @@ function Controller() {
                     </button>
                   </div>
                 ))}
+                {s.status === "completed" && (
+                  <button
+                    onClick={() =>
+                      run(async () => {
+                        const next = await request("matches", {
+                          names: s.players.map((p) => p.name),
+                          game: s.game,
+                          legs: s.legs,
+                          sets: s.sets,
+                          doubleOut: s.doubleOut,
+                        });
+                        for (const d of screens)
+                          if (d.match === s.matchId)
+                            await request(
+                              "displays/" + d.id + "/" + next.matchId,
+                              d.settings,
+                              "PUT",
+                            );
+                        select(next);
+                      })
+                    }
+                  >
+                    Rematch
+                  </button>
+                )}
                 <h2>
                   {s.players.map((p, i) => (
                     <span key={i} className={s.active === i ? "green" : ""}>
@@ -579,19 +747,39 @@ function Controller() {
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
+                    const f = new FormData(e.currentTarget);
                     move(
-                      "visit",
-                      Number(new FormData(e.currentTarget).get("total")),
+                      String(f.get("input")),
+                      Number(f.get("total")),
+                      1,
+                      Number(f.get("used")),
+                      f.has("double"),
                     );
                   }}
                 >
+                  <select name="input">
+                    <option value="visit">Total</option>
+                    <option value="remaining">Remaining</option>
+                  </select>
                   <input
                     name="total"
                     type="number"
                     min="0"
-                    max="180"
+                    max="701"
                     required
                   />
+                  <label>
+                    Darts
+                    <select name="used" defaultValue="3">
+                      {[1, 2, 3].map((n) => (
+                        <option key={n}>{n}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    <input type="checkbox" name="double" />
+                    Double finish
+                  </label>
                   <button>Visit</button>
                 </form>
               </>

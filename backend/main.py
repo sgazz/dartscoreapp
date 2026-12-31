@@ -24,6 +24,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, text
 from starlette.concurrency import run_in_threadpool
 
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from .game import NewGame, Move, start, play, public, check
 
 origin = os.environ["ORIGIN"].rstrip("/")
@@ -56,6 +58,17 @@ def wake():
 def connection(req: Request):
     with db.begin() as c:
         yield c
+        actor = getattr(req.state, "actor", None)
+        if actor and req.method != "GET":
+            sql(
+                c,
+                "INSERT INTO audit_log(space,account,session_id,method,endpoint) VALUES(:w,:a,:s,:m,:p)",
+                w=actor["space"],
+                a=actor["account"],
+                s=actor["id"],
+                m=req.method,
+                p=req.scope["route"].path,
+            )
     if req.method != "GET":
         from anyio import from_thread
 
@@ -65,6 +78,18 @@ def connection(req: Request):
 def require(condition, status=403):
     if not condition:
         raise HTTPException(status, "Request denied")
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid(request: Request, error: RequestValidationError):
+    # Never echo passwords, pairing codes or private payloads in validation errors.
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": "Invalid fields",
+            "fields": [e["loc"] for e in error.errors()],
+        },
+    )
 
 
 @app.middleware("http")
@@ -130,7 +155,7 @@ def tokens(c, r, req, sid):
 
 
 @api.get("/health")
-def health(c=Depends(connection)):
+def health(c=Depends(connection, scope="function")):
     return dict(
         version=sql(c, "SELECT version_num FROM alembic_version").one()["version_num"]
     )
@@ -142,7 +167,7 @@ def auth(
     body: Login,
     req: Request,
     response: Response,
-    c=Depends(connection),
+    c=Depends(connection, scope="function"),
 ):
     limit(req, "auth", 12)
     name = body.name.strip().casefold()
@@ -179,11 +204,12 @@ def auth(
         a=str(sid),
         b=str(sid),
     )
+    req.state.actor = dict(account=uid, id=sid, space=uid)
     return dict(account=uid, session=sid, **tokens(c, response, req, sid))
 
 
 @api.post("/sessions/refresh")
-def refresh(req: Request, response: Response, c=Depends(connection)):
+def refresh(req: Request, response: Response, c=Depends(connection, scope="function")):
     limit(req, "refresh", 30)
     token = req.headers.get("X-Refresh") if "origin" not in req.headers else None
     session = sql(
@@ -195,7 +221,7 @@ def refresh(req: Request, response: Response, c=Depends(connection)):
     return tokens(c, response, req, session["id"])
 
 
-def user(req: Request, c=Depends(connection)):
+def user(req: Request, c=Depends(connection, scope="function")):
     token = req.headers.get("authorization", "").removeprefix(
         "Bearer "
     ) or req.cookies.get("access", "")
@@ -215,7 +241,8 @@ def user(req: Request, c=Depends(connection)):
         w=space,
     ).first()
     require(member)
-    return dict(session, space=space, role=member["role"])
+    req.state.actor = dict(session, space=space, role=member["role"])
+    return req.state.actor
 
 
 def workspace_id(req):
@@ -229,8 +256,84 @@ def writer(u):
     require(u["role"] != "viewer")
 
 
+@api.post("/sessions/logout")
+def logout(u=Depends(user), c=Depends(connection, scope="function")):
+    return revoke(u["id"], u, c)
+
+
+@api.get("/statistics")
+def statistics(u=Depends(user), c=Depends(connection, scope="function")):
+    return sql(
+        c,
+        """SELECT m.id,m.updated_at,m.state->'players' AS players,m.state->'winner' AS winner
+        FROM matches m WHERE space=:w AND state->>'status'='completed'
+        AND NOT (state ? 'source') ORDER BY updated_at DESC LIMIT 100""",
+        w=u["space"],
+    ).all()
+
+
+class PasswordChange(BaseModel):
+    current: str = Field(max_length=256)
+    replacement: str = Field(min_length=12, max_length=256)
+
+
+@api.post("/users/password")
+def password(
+    body: PasswordChange,
+    req: Request,
+    u=Depends(user),
+    c=Depends(connection, scope="function"),
+):
+    limit(req, "password", 6)
+    current = sql(
+        c, "SELECT hash FROM accounts WHERE id=:a FOR UPDATE", a=u["account"]
+    ).one()
+    try:
+        hasher.verify(current["hash"], body.current)
+    except VerifyMismatchError:
+        raise HTTPException(403, "Invalid credentials")
+    sql(
+        c,
+        "UPDATE accounts SET hash=:h WHERE id=:a",
+        h=hasher.hash(body.replacement),
+        a=u["account"],
+    )
+    sql(
+        c,
+        "DELETE FROM displays WHERE owner IN (SELECT id FROM sessions WHERE account=:a)",
+        a=u["account"],
+    )
+    sql(c, "UPDATE sessions SET deadline=now() WHERE account=:a", a=u["account"])
+    return {"signedOut": True}
+
+
+class Workspace(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+
+
+@api.post("/workspaces")
+def space(body: Workspace, u=Depends(user), c=Depends(connection, scope="function")):
+    uid = uuid4()
+    sql(c, "INSERT INTO spaces(id,name) VALUES(:i,:n)", i=uid, n=body.name)
+    sql(c, "INSERT INTO members VALUES(:w,:a,'owner')", w=uid, a=u["account"])
+    return {"id": uid}
+
+
+@api.delete("/members/{account}")
+def remove(account: UUID, u=Depends(user), c=Depends(connection, scope="function")):
+    require(u["role"] == "owner" and account != u["account"])
+    sql(c, "DELETE FROM members WHERE account=:a AND space=:w", a=account, w=u["space"])
+    sql(
+        c,
+        "DELETE FROM displays WHERE owner IN (SELECT id FROM sessions WHERE account=:a) AND match IN (SELECT id FROM matches WHERE space=:w)",
+        a=account,
+        w=u["space"],
+    )
+    return {"removed": account}
+
+
 @api.get("/devices")
-def devices(u=Depends(user), c=Depends(connection)):
+def devices(u=Depends(user), c=Depends(connection, scope="function")):
     return sql(
         c,
         "SELECT id,device,deadline FROM sessions WHERE account=:a AND deadline>now()",
@@ -239,7 +342,7 @@ def devices(u=Depends(user), c=Depends(connection)):
 
 
 @api.delete("/devices/{sid}")
-def revoke(sid: UUID, u=Depends(user), c=Depends(connection)):
+def revoke(sid: UUID, u=Depends(user), c=Depends(connection, scope="function")):
     require(
         sql(
             c,
@@ -253,7 +356,7 @@ def revoke(sid: UUID, u=Depends(user), c=Depends(connection)):
 
 
 @api.get("/workspaces")
-def workspaces(u=Depends(user), c=Depends(connection)):
+def workspaces(u=Depends(user), c=Depends(connection, scope="function")):
     return sql(
         c,
         "SELECT id,name,role FROM spaces JOIN members ON space=id WHERE account=:a",
@@ -266,7 +369,7 @@ def grant(
     account: UUID,
     role: Literal["viewer", "member", "admin"],
     u=Depends(user),
-    c=Depends(connection),
+    c=Depends(connection, scope="function"),
 ):
     require(u["role"] == "owner" and account != u["account"])
     require(sql(c, "SELECT id FROM accounts WHERE id=:a", a=account).first(), 404)
@@ -307,7 +410,7 @@ class Change(BaseModel):
 
 
 @api.post("/sync")
-def push(batch: list[Change], u=Depends(user), c=Depends(connection)):
+def push(batch: list[Change], u=Depends(user), c=Depends(connection, scope="function")):
     writer(u)
     check(0 < len(batch) <= 250)
     w = u["space"]
@@ -358,7 +461,7 @@ def push(batch: list[Change], u=Depends(user), c=Depends(connection)):
 
 
 @api.get("/sync")
-def pull(after: int = 0, u=Depends(user), c=Depends(connection)):
+def pull(after: int = 0, u=Depends(user), c=Depends(connection, scope="function")):
     return sql(
         c,
         "SELECT * FROM changes WHERE space=:w AND seq>:s ORDER BY seq LIMIT 100",
@@ -368,7 +471,7 @@ def pull(after: int = 0, u=Depends(user), c=Depends(connection)):
 
 
 @api.get("/profiles")
-def profiles(u=Depends(user), c=Depends(connection)):
+def profiles(u=Depends(user), c=Depends(connection, scope="function")):
     return sql(
         c,
         """SELECT * FROM (SELECT DISTINCT ON(id) id,revision,payload FROM changes
@@ -400,7 +503,7 @@ def snapshot(row):
 
 
 @api.get("/matches")
-def games(u=Depends(user), c=Depends(connection)):
+def games(u=Depends(user), c=Depends(connection, scope="function")):
     return [
         snapshot(row)
         for row in sql(
@@ -412,7 +515,7 @@ def games(u=Depends(user), c=Depends(connection)):
 
 
 @api.post("/matches")
-def create(body: NewGame, u=Depends(user), c=Depends(connection)):
+def create(body: NewGame, u=Depends(user), c=Depends(connection, scope="function")):
     writer(u)
     return snapshot(
         sql(
@@ -427,7 +530,7 @@ def create(body: NewGame, u=Depends(user), c=Depends(connection)):
 
 
 @api.get("/matches/{mid}/live")
-def live(mid: UUID, u=Depends(user), c=Depends(connection)):
+def live(mid: UUID, u=Depends(user), c=Depends(connection, scope="function")):
     return snapshot(match(c, mid, u))
 
 
@@ -438,7 +541,9 @@ class Operation(BaseModel):
 
 
 @api.post("/matches/{mid}/events")
-def update(mid: UUID, body: Operation, u=Depends(user), c=Depends(connection)):
+def update(
+    mid: UUID, body: Operation, u=Depends(user), c=Depends(connection, scope="function")
+):
     writer(u)
     row = match(c, mid, u, True)
     require(row["state"].get("source") != "apple")
@@ -470,6 +575,7 @@ def update(mid: UUID, body: Operation, u=Depends(user), c=Depends(connection)):
         play(s, a)
         s["head"] = body.base + 1
     else:
+        sql(c, "DELETE FROM displays WHERE match=:m AND owner!=:o", m=mid, o=u["id"])
         s["event"] = "controller.changed"
     sql(
         c,
@@ -503,7 +609,7 @@ class Settings(BaseModel):
 
 
 @api.post("/displays")
-def display(req: Request, response: Response, c=Depends(connection)):
+def display(req: Request, response: Response, c=Depends(connection, scope="function")):
     limit(req, "screen", 12)
     secret = secrets.token_urlsafe(32)
     sql(c, "DELETE FROM displays WHERE expires<now()")
@@ -522,7 +628,13 @@ def display(req: Request, response: Response, c=Depends(connection)):
 
 
 @api.post("/displays/pair/{mid}")
-def pair(mid: UUID, body: dict, req: Request, u=Depends(user), c=Depends(connection)):
+def pair(
+    mid: UUID,
+    body: dict,
+    req: Request,
+    u=Depends(user),
+    c=Depends(connection, scope="function"),
+):
     writer(u)
     limit(req, "pair", 8)
     require(match(c, mid, u)["controller"] == u["id"])
@@ -539,7 +651,7 @@ def pair(mid: UUID, body: dict, req: Request, u=Depends(user), c=Depends(connect
 
 
 @api.get("/displays")
-def screens(u=Depends(user), c=Depends(connection)):
+def screens(u=Depends(user), c=Depends(connection, scope="function")):
     return sql(
         c,
         "SELECT d.id,d.match,d.settings FROM displays d JOIN matches m ON m.id=d.match WHERE owner=:s AND space=:w AND d.expires>now()",
@@ -550,7 +662,11 @@ def screens(u=Depends(user), c=Depends(connection)):
 
 @api.put("/displays/{did}/{mid}")
 def assign(
-    did: UUID, mid: UUID, settings: Settings, u=Depends(user), c=Depends(connection)
+    did: UUID,
+    mid: UUID,
+    settings: Settings,
+    u=Depends(user),
+    c=Depends(connection, scope="function"),
 ):
     writer(u)
     require(match(c, mid, u)["controller"] == u["id"])
@@ -568,7 +684,7 @@ def assign(
 
 
 @api.delete("/displays/{did}")
-def disconnect(did: UUID, u=Depends(user), c=Depends(connection)):
+def disconnect(did: UUID, u=Depends(user), c=Depends(connection, scope="function")):
     require(
         sql(
             c,
@@ -724,7 +840,7 @@ def mirror(
     seq: int,
     body: Mirror | ModeFrame,
     u=Depends(user),
-    c=Depends(connection),
+    c=Depends(connection, scope="function"),
 ):
     from .game import target
 

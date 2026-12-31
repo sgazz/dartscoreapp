@@ -193,3 +193,54 @@ def test_migration(clients):
     data["profiles"][0]["name"] = "Other"
     with pytest.raises(ValueError):
         migrate(c, list(convert(data, uid)), True)
+
+
+def test_scoring_bands_and_f9():
+    for value, counts in [(180, (0, 0, 1)), (140, (0, 1, 0)), (100, (1, 0, 0))]:
+        s = start(NewGame(names=["Ana"]))
+        play(s, Move(kind="visit", value=value))
+        p = s["players"][0]
+        assert (p["tons"], p["big"], p["maxima"]) == counts
+        assert p["f9"] == value
+        assert s["previous"]["darts"] == []
+
+
+def test_handover(clients):
+    c, new, tv = clients
+    creds = dict(name=str(uuid4()), password=str(uuid4()))
+    ok(c.post("auth/register", json=creds))
+    ok(new.post("auth/login", json=creds))
+    mid = ok(c.post("matches", json=dict(names=["Ana"])))["matchId"]
+    ok(c.post("displays/pair/" + mid, json=ok(tv.post("displays"))))
+    data = dict(base=1, op=str(uuid4()), action={"kind": "takeover"})
+    path = "matches/" + mid + "/events"
+    ok(new.post(path, json=data))
+    assert ok(tv.get("screen"))["revoked"]
+    assert (
+        c.post(
+            path,
+            json=dict(base=2, op=str(uuid4()), action={"kind": "dart", "value": 20}),
+        ).status_code
+        == 403
+    )
+
+
+def test_role_and_revocation(clients):
+    owner, guest, _ = clients
+    register(owner)
+    uid = register(guest)["account"]
+    space = ok(owner.post("workspaces", json={"name": "Club"}))["id"]
+    guest.headers["X-Workspace"] = space
+    owner.headers["X-Workspace"] = space
+    assert guest.get("profiles").status_code == 403
+    ok(owner.put("members/" + uid + "?role=viewer"))
+    assert ok(guest.get("profiles")) == []
+    assert guest.post("matches", json={"names": ["Guest"]}).status_code == 403
+    ok(owner.delete("members/" + uid))
+    assert guest.get("profiles").status_code == 403
+
+
+def test_validation_redaction(clients):
+    c = clients[0]
+    result = c.post("auth/login", json={"name": "hello", "password": "too-short"})
+    assert result.status_code == 422 and "too-short" not in result.text
