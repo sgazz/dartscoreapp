@@ -336,6 +336,7 @@ final class GameStore: ObservableObject {
     }
 
     func abandonMatch() {
+        MiniHub.shared.display(self, state: "abandoned")
         transitionTask?.cancel()
         MatchHistoryStore.shared.addAbandoned(game: self)
         clearSnapshot()
@@ -518,11 +519,16 @@ final class GameStore: ObservableObject {
             isTransitioning = false
         }
         persist()
+        MiniHub.shared.display(self, state: "paused")
     }
 
-    func resumeAfterNavigation() { scheduleBotTurnIfNeeded() }
+    func resumeAfterNavigation() {
+        MiniHub.shared.display(self)
+        scheduleBotTurnIfNeeded()
+    }
 
     private func persist() {
+        MiniHub.shared.display(self)
         if isMatchOver {
             clearSnapshot()
             return

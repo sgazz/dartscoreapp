@@ -439,6 +439,7 @@ private struct WelcomeView: View {
             #endif
 
             otherModes
+            HubButton().foregroundStyle(.white).buttonStyle(.plain)
 
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
                 welcomeAction("Profili", icon: "person.crop.circle", accent: Color(red: 0.45, green: 0.78, blue: 1), action: { showProfiles = true })
@@ -1114,6 +1115,7 @@ struct GameView: View {
         }
         #if !os(macOS)
         .toolbar {
+            ToolbarItem(placement: .primaryAction) { HubButton(game: store, iconOnly: true) }
             ToolbarItem(placement: .screenBack) {
                 if usesFullScreens {
                     ScreenBack {
@@ -1738,6 +1740,7 @@ private extension GameView {
                     .font(.system(size: 23, weight: .heavy, design: .rounded))
                 Text(store.doubleOut ? "DOUBLE OUT" : "STRAIGHT OUT").font(.system(size: 16, weight: .bold))
                 Spacer()
+                HubButton(game: store, iconOnly: true)
                 if !scoreboardOnly {
                     Button("Semafor", systemImage: "rectangle.split.2x1") { scoreboardOnly = true }
                     Button("Završi", systemImage: "stop.circle") { showExitConfirmation = true }

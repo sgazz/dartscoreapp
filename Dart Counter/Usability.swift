@@ -149,6 +149,7 @@ struct UsabilitySettingsView: View {
                     }.pickerStyle(.segmented)
                     #endif
                 }
+                Section("MiniHub") { HubButton() }
                 BackupSection()
                 Section("PRISTUPAČNOST") {
                     Label("Podržani su VoiceOver i Dynamic Type", systemImage: "accessibility")
