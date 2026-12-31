@@ -39,3 +39,10 @@ dist/
 backups/
 playwright-report/
 test-results/
+
+/wheels/
+/offline/
+/check.env
+/infrastructure/local.yml
+/infrastructure/check.yml
+*.agekey

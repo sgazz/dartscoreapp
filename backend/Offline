@@ -1,0 +1,19 @@
+FROM python:3.12-slim-bookworm AS runtime
+FROM runtime AS api
+WORKDIR /app
+COPY backend/requirements.txt .
+RUN --mount=type=bind,source=wheels,target=/wheels pip install --no-index --find-links=/wheels -r requirements.txt && pip check
+COPY --chown=65532:65532 backend/ backend/
+USER 65532
+CMD ["sh","-ec","alembic -c backend/alembic.ini upgrade head && exec uvicorn backend.main:app --host 0.0.0.0 --port 8000 --no-access-log"]
+FROM postgres:17-bookworm AS backup
+COPY --from=runtime /usr/local/ /usr/local/
+RUN ldconfig && python3 -c 'import hashlib,ssl' && python3 -m pip --version
+RUN --mount=type=bind,source=wheels,target=/wheels python3 -m pip install --no-index --find-links=/wheels pyrage==1.4.0
+COPY infrastructure/backup.py /backup.py
+ENTRYPOINT ["python3","/backup.py"]
+CMD ["schedule","/backups"]
+FROM caddy:2-alpine AS scoreboard
+COPY offline/dist /srv/darts
+COPY infrastructure/Caddyfile /etc/caddy/Caddyfile
+RUN chmod -R a+rX /srv/darts

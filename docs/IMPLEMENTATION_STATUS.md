@@ -4,8 +4,8 @@ Development preview. Baseline ce453dd. Commits below identify local work and evi
 
 | Phase | Status | Implementation and evidence | Next verification or dependency |
 |---|---|---|---|
-|01 Discovery|Verified locally|3b2db55, docs and baseline, 39 tests|Operator must confirm server details|
-|02 Infrastructure|Partial|eb81405, backend/migrations dc001 and dc002 applied locally, Compose config parsed|Build images on approved Docker host|
+|01 Discovery|Verified locally|3b2db55, docs and baseline, 39 tests|Docker access confirmed|
+|02 Infrastructure|Partial|eb81405, backend/migrations dc001 and dc002 applied locally, Compose config parsed|Offline build deployed on MiniHub|
 |03 Identity|Partial|02d0635 and aad920b, backend/main.py, login, refresh, devices, password, roles, workspace tests|Recovery, invitation UX, account export/deletion and audit review|
 |04 Central data|Partial|Changes, match snapshots and events persisted in PostgreSQL|Normalize domain records, private media service, full career and tournament CRUD|
 |05 Rules|Partial|backend/game.py, Swift parity for 507 checkout cases, scoring bands tested|Complete historical analytics parity including all modes|
@@ -17,15 +17,15 @@ Development preview. Baseline ce453dd. Commits below identify local work and evi
 |11 X01|Partial|Controller and display, visits, checkout and leg in browser|Full multi-set and bot display matrix|
 |12 Checkout|Verified locally|shared/checkout.txt, SVG at 170, 110 and 50|Physical distance and accessibility|
 |13 Other modes|Partial|80c28f2 and 5f599c2, Swift frames, 8 browser fixtures|End-to-end device gameplay and complete tournament details|
-|14 Remote settings|Partial|Mode, language, safe area, scaling and checkout toggles in web preview|Complete Apple settings, sound, avatars, timers|
+|14 Remote settings|Partial|Mode, language, safe area, scaling and checkout toggles in web preview|Apple scale, margins, route and board controls implemented. Sound, avatars and timers pending|
 |15 Results|Partial|X01 completion, player totals, rematch action|Detailed trends, timed results, full celebrations|
 |16 Backup|Partial|eb81405, infrastructure/backup.py, isolated encrypted restore drill|Retention, separate storage, scheduled production restore drill|
 |17 Migration|Requires authorization|5f599c2, scripts/migrate.py, synthetic v1 plist read-back, idempotence, conflict stop|Real dry run, backup, rollback rehearsal and explicit cutover|
 |18 SDKs|Partial|aad920b, shared/openapi.json and client drafts, TypeScript compiled|Build Kotlin SDK, contract generation and fuller preview|
 |19 Verification|Partial|docs/TEST_REPORT.md|Full regression, devices, soak and recovery tests|
-|20 Deployment|Blocked|Compose service discovery passed on MiniHub|Docker operator, TLS configuration, secrets and backup destination|
-|21 Documentation|Partial|README and docs|Record actual endpoints and remaining device results after deployment|
+|20 Deployment|LAN preview running|API dc002, TV, dedicated database and encrypted backup verified|Client trust, real devices, independent backup storage and hardening|
+|21 Documentation|Partial|README and docs|Physical device results pending|
 
 Resume with git status and the test report. Continue using test accounts only.
 
-Runtime staging commit aad920b, private directory dartcounter-stage.U35zrJXK. Development server verified over loopback at port 18731, schema dc002. This ephemeral server is not a MiniHub deployment.
+See [LAN deployment](MINIHUB_DEPLOYMENT.md) for live URLs, offline build procedure and recovery details.

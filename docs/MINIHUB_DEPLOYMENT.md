@@ -1,6 +1,27 @@
-# MiniHub deployment
+# MiniHub LAN preview
 
-Source staging only. The host validated the Compose model but did not build or run containers. No verified live LAN URL exists. Runtime staging for commit aad920b is in the operator's private directory dartcounter-stage.U35zrJXK. The earlier stage is obsolete. Do not run both.
+The live preview started on 2026-12-31 in ~/minihub/stacks/dartcounter. Use [TV](https://192.168.2.2:8443/darts/), [controller](https://192.168.2.2:8443/darts/?controller) or the Apple server origin https://192.168.2.2:8443. Only port 8443 is published on that LAN address. Registration is available to LAN clients. Use synthetic accounts until enrollment, recovery and sync review are complete.
+
+The private issuer certificate MiniHub.crt has SHA-256 fingerprint DA:E6:A3:67:98:58:26:C8:FD:1A:70:B2:49:72:2C:5E:6A:E4:33:9E:EA:C1:D3:0E:59:F6:19:9C:5F:39:3C:CD. The server leaf expires 2027-12-26 UTC. Verify the fingerprint before trusting the issuer on individual clients. Keep the IP reserved and renew before expiry. No trust store was modified. For a TV without private CA support use a trusted browser on a computer via HDMI.
+
+The server uses infrastructure/local.yml with backend/Offline because PyPI timed out. Run from the deployment root.
+
+    docker compose --env-file .env -f infrastructure/local.yml ps
+    docker compose --env-file .env -f infrastructure/local.yml stop
+    docker compose --env-file .env -f infrastructure/local.yml up -d --wait
+
+To rebuild offline, prepare the following on a connected build host and transfer only the wheels, compiled assets and reviewed runtime sources. Preserve the server secrets, volumes, TLS keys and backup directory.
+
+    python3 -m pip download --only-binary=:all: --platform manylinux_2_28_x86_64 --platform manylinux_2_17_x86_64 --platform manylinux2014_x86_64 --python-version 312 --implementation cp -r backend/requirements.txt pyrage==1.4.0 -d wheels
+    (cd web-scoreboard && npm ci && npm run build)
+    mkdir -p offline/dist
+    cp -R web-scoreboard/dist/. offline/dist/
+    sed 's|backend/Dockerfile|backend/Offline|g' infrastructure/docker-compose.yml >infrastructure/local.yml
+    docker compose --env-file .env -f infrastructure/local.yml build
+
+The backup container encrypts a dump on startup and every 24 hours. The recovery identity is stored only on the deployment Mac in ~/.config/dartcounter/restore.agekey. Protect it separately offline. A verified encrypted copy is under ~/.config/dartcounter/recovery. The server retains dumps without automatic deletion. Monitor disk usage and arrange independent storage before cutover.
+
+## Fresh installation with registry access
 
 1. An authorized Docker operator must check the Compose project name, container names, private networks, backup mount, TLS trust and selected LAN port before launch. Do not reuse the existing PostgreSQL on 5432.
 2. Copy .env.example to a private .env outside Git. Use a random URL-safe DB_PASSWORD. Set LAN_IP to the approved private bind address and HTTPS_PORT to a free port. ORIGIN must exactly match the browser origin with scheme and nonstandard port, without a path.
