@@ -44,9 +44,22 @@ def sha(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def connection():
+# One worker. Register events on the ASGI loop, and wake only after commit.
+subscribers: set[asyncio.Event] = set()
+
+
+def wake():
+    for event in subscribers:
+        event.set()
+
+
+def connection(req: Request):
     with db.begin() as c:
         yield c
+    if req.method != "GET":
+        from anyio import from_thread
+
+        from_thread.run_sync(wake)
 
 
 def require(condition, status=403):
@@ -193,9 +206,7 @@ def user(req: Request, c=Depends(connection)):
     ).first()
     require(session, 401)
     space = (
-        UUID(req.headers.get("X-Workspace", str(session["account"])))
-        if "X-Workspace" not in req.headers
-        else workspace_id(req)
+        session["account"] if "X-Workspace" not in req.headers else workspace_id(req)
     )
     member = sql(
         c,
@@ -595,19 +606,30 @@ async def stream(ws: WebSocket):
     if ws.headers.get("origin") != origin or not ws.cookies.get("tv"):
         return await ws.close(code=1008)
     await ws.accept()
-    previous = None
+    wakeup = asyncio.Event()
+    subscribers.add(wakeup)
+    receiver = asyncio.create_task(ws.receive_text())
     try:
-        for tick in range(432000):
+        while not receiver.done():
+            wakeup.clear()
             data = await run_in_threadpool(read_screen, ws.cookies["tv"])
-            if data != previous or tick % 80 == 0:
-                await ws.send_json(data)
-                previous = data
+            await ws.send_json(data)
             if data.get("revoked"):
                 await ws.close()
                 return
-            await asyncio.sleep(0.1 if "state" in data else 0.5)
+            waiter = asyncio.create_task(wakeup.wait())
+            try:
+                await asyncio.wait(
+                    [receiver, waiter], timeout=8, return_when=asyncio.FIRST_COMPLETED
+                )
+            finally:
+                waiter.cancel()
     except (WebSocketDisconnect, OSError):
         pass
+    finally:
+        subscribers.discard(wakeup)
+        receiver.cancel()
+        await asyncio.gather(receiver, return_exceptions=True)
 
 
 class TVPlayer(BaseModel):
@@ -639,20 +661,87 @@ class Mirror(BaseModel):
     winner: int | None = None
 
 
+class ModeFrame(BaseModel):
+    mode: Literal[
+        "Highscore",
+        "Cricket",
+        "Shanghai",
+        "Killer",
+        "Cup",
+        "Checkout",
+        "Around",
+        "Bob’s 27",
+    ]
+    names: list[str] = Field(min_length=1, max_length=4)
+    scores: list[int] = Field(min_length=1, max_length=4)
+    active: int = Field(0, ge=0)
+    winner: int | None = None
+    target: int = 0
+    darts: int = 0
+    total: int = 0
+    value: int = 0
+    marks: list[list[int]] = Field(default_factory=list, max_length=4)
+    rounds: list[list[list[str]]] = Field(default_factory=list, max_length=6)
+
+
+def mode_state(b):
+    from .game import ROUTES
+
+    check(len(b.names) == len(b.scores) and b.active < len(b.names))
+    check(b.winner is None or 0 <= b.winner < len(b.names))
+    check(all(len(n) <= 100 for n in b.names) and all(len(row) <= 7 for row in b.marks))
+    check(
+        all(
+            len(r) <= 16
+            and all(len(pair) == 3 and all(len(x) <= 100 for x in pair) for pair in r)
+            for r in b.rounds
+        )
+    )
+    players = [dict(name=n, score=v) for n, v in zip(b.names, b.scores)]
+    route = []
+    if b.mode == "Checkout":
+        route = ROUTES.get(b.target, [])
+    elif b.mode == "Around":
+        route = ["25" if b.target == 21 else "S" + str(b.target)]
+    elif b.mode == "Bob’s 27" and b.target <= 20:
+        route = ["D" + str(b.target)]
+    return dict(
+        mode=b.model_dump(),
+        players=players,
+        active=b.active,
+        darts=[],
+        winner=b.winner,
+        status="completed" if b.winner is not None else "active",
+        checkout=route,
+        source="apple",
+        event="state.snapshot",
+    )
+
+
 @api.put("/mirror/{mid}/{seq}")
-def mirror(mid: UUID, seq: int, body: Mirror, u=Depends(user), c=Depends(connection)):
+def mirror(
+    mid: UUID,
+    seq: int,
+    body: Mirror | ModeFrame,
+    u=Depends(user),
+    c=Depends(connection),
+):
     from .game import target
 
     writer(u)
-    check(0 < seq < 2**53 and body.active < len(body.players))
-    check(body.winner is None or 0 <= body.winner < len(body.players))
-    values = {target(i, m): i * m for i in range(21) for m in [1, 2, 3]}
-    values.update({"Bull": 50, "25": 25})
-    check(
-        all(x in values for x in body.darts)
-        and sum(values[x] for x in body.darts) == body.total
-    )
-    state = dict(body.model_dump(), source="apple", event="state.snapshot")
+    check(0 < seq < 2**53)
+    if isinstance(body, ModeFrame):
+        state = mode_state(body)
+    else:
+        check(0 < seq < 2**53 and body.active < len(body.players))
+        check(body.winner is None or 0 <= body.winner < len(body.players))
+        values = {target(i, m): i * m for i in range(21) for m in [1, 2, 3]}
+        values.update({"Bull": 50, "25": 25})
+        check(
+            all(x in values for x in body.darts)
+            and sum(values[x] for x in body.darts) == body.total
+        )
+        state = dict(body.model_dump(), source="apple", event="state.snapshot")
     sql(
         c,
         """INSERT INTO matches(id,space,controller,revision,state)

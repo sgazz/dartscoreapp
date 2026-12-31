@@ -274,3 +274,68 @@ button:disabled {
     font-size: 2.4vmin;
   }
 }
+.other {
+  height: 100vh;
+  display: grid;
+  grid-template-rows: 6% 10% minmax(0, 1fr) 10%;
+  padding: 3vmin;
+  text-align: center;
+}
+.other h2 {
+  font-size: 4vmin;
+  margin: auto;
+  max-width: 98%;
+}
+.practice,
+.lineup,
+.bracket {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 2vmin;
+  min-height: 0;
+  font-size: 3.5vmin;
+}
+.practice {
+  align-items: center;
+}
+.practice .board {
+  width: min(50vw, 64vh);
+}
+.practice strong {
+  font-size: 16vmin;
+}
+.lineup article {
+  flex: 1;
+  justify-content: center;
+}
+.lineup article > b,
+.bracket > div > div > div,
+.other h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lineup strong {
+  font-size: min(10vmin, 7vw);
+  margin: 2vh 0;
+}
+.marks {
+  display: flex;
+  justify-content: space-around;
+  border-top: 1px solid #394452;
+  padding: 0.55vh;
+}
+.bracket > div {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  font-size: clamp(1.25vh, 1.6vh, 2vw);
+}
+.bracket > div > div {
+  background: #1c2833;
+  padding: 0.16vh 0.6vw;
+  border-radius: 0.5vh;
+}

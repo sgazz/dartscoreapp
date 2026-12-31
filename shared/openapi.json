@@ -660,7 +660,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Mirror"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Mirror"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ModeFrame"
+                  }
+                ],
+                "title": "Body"
               }
             }
           }
@@ -878,6 +886,111 @@
           "status"
         ],
         "title": "Mirror"
+      },
+      "ModeFrame": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "Highscore",
+              "Cricket",
+              "Shanghai",
+              "Killer",
+              "Cup",
+              "Checkout",
+              "Around",
+              "Bob\u2019s 27"
+            ],
+            "title": "Mode"
+          },
+          "names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Names"
+          },
+          "scores": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "minItems": 1,
+            "title": "Scores"
+          },
+          "active": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Active",
+            "default": 0
+          },
+          "winner": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Winner"
+          },
+          "target": {
+            "type": "integer",
+            "title": "Target",
+            "default": 0
+          },
+          "darts": {
+            "type": "integer",
+            "title": "Darts",
+            "default": 0
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "default": 0
+          },
+          "value": {
+            "type": "integer",
+            "title": "Value",
+            "default": 0
+          },
+          "marks": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "maxItems": 4,
+            "title": "Marks"
+          },
+          "rounds": {
+            "items": {
+              "items": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "maxItems": 6,
+            "title": "Rounds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode",
+          "names",
+          "scores"
+        ],
+        "title": "ModeFrame"
       },
       "Move": {
         "properties": {

@@ -165,3 +165,31 @@ def test_native_refresh(clients):
     c.headers["Authorization"] = "Bearer " + new["access"]
     ok(c.delete("devices/" + creds["session"]))
     assert c.get("profiles").status_code == 401
+
+
+def test_migration(clients):
+    from scripts.migrate import convert, migrate
+    from uuid import UUID
+    from datetime import datetime
+    import plistlib
+
+    c = clients[0]
+    uid = UUID(register(c)["account"])
+    attachment = str(uuid4())
+    data = dict(
+        version=1,
+        profiles=[dict(id=str(uuid4()), name="Ada", createdAt=datetime(2001, 1, 2))],
+        career=[dict(id=str(uuid4()), attachments=[dict(id=attachment)])],
+        attachments={attachment: b"sample"},
+    )
+    rows = list(
+        convert(plistlib.loads(plistlib.dumps(data, fmt=plistlib.FMT_BINARY)), uid)
+    )
+    assert rows[0]["payload"]["createdAt"] == 86400
+    assert migrate(c, rows, False) == 3
+    assert ok(c.get("profiles")) == []
+    assert migrate(c, rows, True) == 0
+    assert migrate(c, rows, True) == 0
+    data["profiles"][0]["name"] = "Other"
+    with pytest.raises(ValueError):
+        migrate(c, list(convert(data, uid)), True)

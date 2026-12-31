@@ -96,6 +96,8 @@ def start(g):
 
 
 def public(s):
+    if "mode" in s:
+        return s
     p = s["players"][s["active"]]
     route = ROUTES.get(p["score"], [])
     show = (

@@ -1,3 +1,4 @@
+import { Modes, type ModeFrame } from "./mode";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { QRCodeSVG } from "qrcode.react";
@@ -20,6 +21,7 @@ type Game = {
   matchId: string;
   revision: number;
   game: number;
+  mode?: ModeFrame;
   active: number;
   players: Player[];
   doubleOut: boolean;
@@ -88,6 +90,15 @@ function Score({
   pref?: Settings;
   online: boolean;
 }) {
+  if (s.mode)
+    return (
+      <Modes
+        b={s.mode}
+        route={s.checkout}
+        sr={pref.language === "sr"}
+        online={online}
+      />
+    );
   const sr = pref.language === "sr",
     t = (a: string, b: string) => (sr ? b : a);
   const mode = pref.mode || "checkout",
