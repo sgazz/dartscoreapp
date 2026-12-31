@@ -350,6 +350,11 @@ private struct CupBracketView: View {
                 CupBracketDiagram(tournament: tournament)
             }
         }
+        .hubFrame(HubFrame(mode: "Cup", names: [tournament.champion?.name ?? "Cup"], scores: [0],
+            winner: tournament.champion == nil ? nil : 0,
+            rounds: tournament.rounds.map { round in
+                round.map { [$0.player1?.name ?? "—", $0.player2?.name ?? "—", $0.winner?.name ?? ""] }
+            }))
     }
 
     @ViewBuilder

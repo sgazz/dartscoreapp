@@ -312,7 +312,12 @@ final class MiniHub: ObservableObject {
     // Only coalesce display frames. Persistent game records are saved separately.
     func display(_ game: GameStore, state: String? = nil) {
         guard connected, !displays.isEmpty else { return }
-        pending = try? encode(game, state: state)
+        send(try? encode(game, state: state))
+    }
+
+    func send(_ data: Data?) {
+        guard connected, !displays.isEmpty, let data else { return }
+        pending = data
         guard sender == nil else { return }
         sender = Task {
             defer { sender = nil }
@@ -383,7 +388,7 @@ struct HubSettings: View {
                         if let last = hub.lastSync { Text(last.formatted()) }
                     }
                     Section("Poveži TV") {
-                        Text("Upareni TV prikazuje naredne X01 partije do prekida veze.")
+                        Text("Upareni TV prikazuje naredne partije do prekida veze.")
                         TextField("TV kod", text: $code)
                         ResultQRReader(source: $code)
                         Button("Poveži TV") { hub.perform { try await hub.pair(code, game: game); code = "" } }
@@ -414,6 +419,29 @@ struct HubSettings: View {
         hub.perform {
             try await hub.login(password, register: register)
             password = ""
+        }
+    }
+}
+
+struct HubFrame: Encodable, Equatable {
+    let mode: String
+    let names: [String]
+    let scores: [Int]
+    var active = 0
+    var winner: Int? = nil
+    var target = 0
+    var darts = 0
+    var total = 0
+    var value = 0
+    var marks: [[Int]] = []
+    var rounds: [[[String]]] = []
+}
+
+extension View {
+    func hubFrame(_ frame: HubFrame) -> some View {
+        onChange(of: frame, initial: true) { _, current in
+            guard !MiniHub.shared.displays.isEmpty else { return }
+            MiniHub.shared.send(try? JSONEncoder().encode(current))
         }
     }
 }

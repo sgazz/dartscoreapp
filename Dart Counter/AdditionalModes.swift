@@ -252,6 +252,9 @@ private struct CricketGameView: View {
         }
         .onAppear { IdleTimerManager.shared.setGameActive(true) }
         .onDisappear { IdleTimerManager.shared.setGameActive(false) }
+        .hubFrame(HubFrame(mode: "Cricket", names: store.names, scores: store.scores, active: store.active,
+            winner: store.winner, darts: store.dartsInTurn,
+            marks: store.marks.map { fields in CricketStore.targets.map { fields[$0] ?? 0 } }))
     }
 
     private func mark(_ count: Int) -> String { ["—", "/", "×", "⊗"][min(3, count)] }
@@ -330,6 +333,8 @@ private struct AroundClockView: View {
             Button("Reset") { round = PracticeRound(player: player); finished = false }.sportsButton()
             Spacer()
         }.padding().alert("Krug završen sa \(darts) strelica!", isPresented: $finished) { Button("Ponovo") { round = PracticeRound(player: player) } }
+        .hubFrame(HubFrame(mode: "Around", names: [player.name], scores: [target], winner: finished ? 0 : nil,
+            target: target, darts: darts, value: round.player.hits))
     }
 
     @ViewBuilder private var aroundButtons: some View {
@@ -373,6 +378,8 @@ private struct Bobs27View: View {
             Button("Reset") { round = PracticeRound(player: player) }.sportsButton()
             Spacer()
         }.padding()
+        .hubFrame(HubFrame(mode: "Bob’s 27", names: [player.name], scores: [score], winner: round.finished ? 0 : nil,
+            target: target, darts: round.player.darts, value: round.player.hits))
     }
     @ViewBuilder private var bobsButtons: some View {
         Button("Miss") { throwDart(hit: false) }
@@ -401,6 +408,8 @@ private struct CheckoutPracticeView: View {
             Button("Novi zadatak") { target = randomCheckout() }.sportsButton()
             Spacer()
         }.padding().onAppear { target = randomCheckout() }
+        .hubFrame(HubFrame(mode: "Checkout", names: [player.name], scores: [target],
+            target: target, total: attempts, value: completed))
     }
     @ViewBuilder private var checkoutButtons: some View {
         Button("Nije uspelo") { next(success: false) }
@@ -605,6 +614,9 @@ private struct HighscoreGame: View {
             }.padding()
         }
         .alert("Pobednik: \(winner(store.names, store.scores))", isPresented: $store.finished) { Button("Nova igra", action: reset) }
+        .hubFrame(HubFrame(mode: "Highscore", names: store.names, scores: store.scores, active: store.active,
+            winner: store.finished ? store.scores.indices.max(by: { store.scores[$0] < store.scores[$1] }) : nil,
+            target: store.round, total: store.rounds, value: Int(store.value)))
     }
 }
 
@@ -682,6 +694,8 @@ private struct ShanghaiGame: View {
             }.padding()
         }
         .alert("Pobednik: \(store.winnerIndex.map { store.names[$0] } ?? "")", isPresented: Binding(get: { store.winnerIndex != nil }, set: { _ in })) { Button("Nova igra", action: reset) }
+        .hubFrame(HubFrame(mode: "Shanghai", names: store.names, scores: store.scores, active: store.active,
+            winner: store.winnerIndex, target: store.target, darts: store.darts, marks: [store.hits.sorted()]))
     }
 }
 
@@ -772,6 +786,8 @@ private struct KillerGame: View {
             }.padding()
         }
         .alert("Pobednik: \(store.winnerIndex.map { store.names[$0] } ?? "")", isPresented: Binding(get: { store.winnerIndex != nil }, set: { _ in })) { Button("Nova igra", action: reset) }
+        .hubFrame(HubFrame(mode: "Killer", names: store.names, scores: store.lives, active: store.active,
+            winner: store.winnerIndex, darts: store.darts, marks: zip(store.numbers, store.marks).map { [$0.0, $0.1] }))
     }
 }
 

@@ -141,12 +141,12 @@
         }
       }
     },
-    "Upareni TV prikazuje naredne X01 partije do prekida veze." : {
+    "Upareni TV prikazuje naredne partije do prekida veze." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Paired TVs show subsequent X01 games until disconnected."
+            "value" : "Paired TVs show subsequent games until disconnected."
           }
         }
       }
