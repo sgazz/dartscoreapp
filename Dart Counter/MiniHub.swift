@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 import Combine
 import Security
 import CryptoKit
@@ -61,24 +62,121 @@ final class MiniHub: ObservableObject {
     private let session = URLSession(configuration: .ephemeral, delegate: HubRedirectPolicy(), delegateQueue: nil)
     private var refreshing: Task<Void, Error>?
 
-    // Explicit opt-in, append-only bridge while iCloud is still authoritative.
-    // The journal survives interrupted requests and never crosses server/account boundaries.
-    private struct Entry: Codable {
-        let op: UUID
-        let kind: String
-        let id: UUID
-        let bytes: Data
+    @Published private(set) var replica = HubReplica()
+    var queueCount: Int { replica.records.values.filter { $0.pending != nil }.count }
+    var conflictCount: Int { replica.records.values.filter { $0.conflict }.count }
+    private var outcome: String {
+        if conflictCount > 0 { return "Konflikti za pregled · " + String(conflictCount) }
+        if queueCount > 0 { return "Na čekanju · " + String(queueCount) }
+        return String(localized: "Uspešno")
     }
-    private struct Journal: Codable {
-        var cursor = 0
-        var known = Set<String>()
-        var pending: [Entry] = []
-    }
-    @Published var queued = 0
     @Published var lastSync: Date?
     @Published var automatic = false
     private var syncTask: Task<Void, Never>?
     private var accountID = ""
+    private var replicaFile: URL?
+    private enum SyncFailure: Error { case stale }
+
+    private func openReplica() throws {
+        guard UUID(uuidString: accountID) != nil else { throw URLError(.userAuthenticationRequired) }
+        let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let key = SHA256.hash(data: Data((server + "|" + accountID).utf8)).map { String(format: "%02x", $0) }.joined()
+        var folder = root.appendingPathComponent("MiniHub-v2", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        var flags = URLResourceValues()
+        flags.isExcludedFromBackup = true
+        try folder.setResourceValues(flags)
+        let file = folder.appendingPathComponent(key + ".json")
+        let loaded = FileManager.default.fileExists(atPath: file.path)
+            ? try JSONDecoder().decode(HubReplica.self, from: Data(contentsOf: file)) : HubReplica()
+        replica = loaded
+        replicaFile = file
+    }
+
+    private func persist(_ next: HubReplica) throws {
+        guard connected, let file = replicaFile else { throw URLError(.userAuthenticationRequired) }
+        try JSONEncoder().encode(next).write(to: file, options: .atomic)
+        replica = next
+    }
+
+    func resolve(_ row: HubReplica.Record, _ choice: HubReplica.Choice) throws {
+        var next = replica
+        try next.choose(row, choice)
+        try persist(next)
+    }
+
+    // Read only on explicit request. Never call LocalBackup.restore or write into app stores.
+    func copyLocal(_ archive: LocalBackup) throws {
+        guard queueCount == 0 else { throw URLError(.cannotWriteToFile) }
+        guard let account = UUID(uuidString: accountID) else { throw URLError(.userAuthenticationRequired) }
+        try archive.validate()
+        var next = replica
+        func add<T: Encodable>(_ kind: String, _ item: T, id: UUID? = nil) throws {
+            let bytes = try JSONEncoder().encode(item)
+            guard let object = try JSONSerialization.jsonObject(with: bytes) as? [String: Any]
+            else { throw URLError(.cannotParseResponse) }
+            let actual = id ?? (object["id"] as? String).flatMap(UUID.init(uuidString:))
+            // RFC 4122 UUIDv5, matching scripts/migrate.py singleton IDs.
+            var namespace = account.uuid
+            let prefix = withUnsafeBytes(of: &namespace) { Data($0) }
+            var hash = Array(Insecure.SHA1.hash(data: prefix + Data(kind.utf8)))
+            hash[6] = (hash[6] & 15) | 80
+            hash[8] = (hash[8] & 63) | 128
+            let fallback = hash.withUnsafeBytes { UUID(uuid: $0.loadUnaligned(as: uuid_t.self)) }
+            next.observe(kind, actual ?? fallback, try HubReplica.canonical(object))
+        }
+        for p in archive.profiles { try add("profiles", p, id: p.id) }
+        for m in archive.matches { try add("matches", m, id: m.id) }
+        for m in archive.modeResults ?? [] { try add("modeResults", m, id: m.id) }
+        for c in archive.career { try add("career", c, id: c.id) }
+        for (raw, card) in archive.cards {
+            guard let id = UUID(uuidString: raw) else { throw URLError(.cannotParseResponse) }
+            try add("cards", card, id: id)
+        }
+        for (raw, data) in archive.attachments {
+            guard let id = UUID(uuidString: raw) else { throw URLError(.cannotParseResponse) }
+            let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            try add("attachments", ["bytes": data.base64EncodedString(), "sha256": digest], id: id)
+        }
+        try add("settings", archive.settings)
+        if let value = archive.setup { try add("setup", value) }
+        if let value = archive.game { try add("game", value) }
+        if let value = archive.cup { try add("cup", value) }
+        try persist(next)
+    }
+
+    private func pull() async throws {
+        while true {
+            try Task.checkCancellation()
+            let data = try await request("sync", query: [URLQueryItem(name: "after", value: String(replica.cursor))])
+            guard let page = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { throw URLError(.cannotParseResponse) }
+            if !page.isEmpty {
+                var next = replica
+                try next.receive(page)
+                try persist(next)
+            }
+            if page.count < 100 { break }
+        }
+    }
+
+    func sync() async throws {
+        guard connected, replicaFile != nil else { throw URLError(.userAuthenticationRequired) }
+        try await pull()
+        var failure: Error?
+        for row in replica.records.values.filter({ $0.canSend }) {
+            try Task.checkCancellation()
+            do {
+                _ = try await request("sync", "POST", replica.wire(row))
+            } catch SyncFailure.stale {
+                // Pull the winning revision below. Other IDs remain independent.
+            } catch let error as URLError where error.code == .badServerResponse {
+                failure = error
+            }
+        }
+        try await pull()
+        if let failure { throw failure }
+        lastSync = Date()
+    }
 
     func schedule(_ enabled: Bool) {
         syncTask?.cancel()
@@ -91,7 +189,7 @@ final class MiniHub: ObservableObject {
                     busy = true
                     do {
                         try await sync()
-                        status = String(localized: "Uspešno")
+                        status = outcome
                         delay = 20
                     } catch {
                         status = error.localizedDescription
@@ -102,72 +200,6 @@ final class MiniHub: ObservableObject {
                 try? await Task.sleep(for: .seconds(delay))
             }
         }
-    }
-
-    func sync() async throws {
-        guard connected, UUID(uuidString: accountID) != nil else { throw URLError(.userAuthenticationRequired) }
-        let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        let key = SHA256.hash(data: Data((server + "|" + accountID).utf8)).map { String(format: "%02x", $0) }.joined()
-        let file = root.appendingPathComponent("hub-" + key + ".json")
-        var journal = FileManager.default.fileExists(atPath: file.path)
-            ? try JSONDecoder().decode(Journal.self, from: Data(contentsOf: file)) : Journal()
-        let encoder = JSONEncoder()
-        func save() throws {
-            try encoder.encode(journal).write(to: file, options: .atomic)
-            queued = journal.pending.count
-        }
-        func enqueue<T: Encodable>(_ kind: String, _ id: UUID, _ value: T) throws {
-            if journal.known.insert(kind + id.uuidString).inserted {
-                journal.pending.append(Entry(op: UUID(), kind: kind, id: id, bytes: try encoder.encode(value)))
-            }
-        }
-        let people = PlayerProfileStore.shared
-        let history = MatchHistoryStore.shared
-        let modes = ModeResults.shared
-        for p in people.profiles { try enqueue("profiles", p.id, p) }
-        for m in history.matches { try enqueue("matches", m.id, m) }
-        for m in modes.entries { try enqueue("modeResults", m.id, m) }
-        try save()
-        while !journal.pending.isEmpty {
-            let batch = journal.pending.prefix(20)
-            let changes: [[String: Any]] = try batch.map { entry in
-                ["op": entry.op.uuidString, "kind": entry.kind, "id": entry.id.uuidString,
-                 "base": 0, "payload": try JSONSerialization.jsonObject(with: entry.bytes)]
-            }
-            _ = try await request("sync", "POST", JSONSerialization.data(withJSONObject: changes))
-            journal.pending.removeFirst(changes.count)
-            try save()
-        }
-        while true {
-            let bytes = try await request("sync", query: [URLQueryItem(name: "after", value: String(journal.cursor))])
-            guard let rows = try JSONSerialization.jsonObject(with: bytes) as? [[String:Any]] else { throw URLError(.cannotParseResponse) }
-            for row in rows {
-                guard let seq = row["seq"] as? Int, let kind = row["kind"] as? String,
-                      let raw = row["id"] as? String, let id = UUID(uuidString: raw) else { throw URLError(.cannotParseResponse) }
-                if let payload = row["payload"] as? [String:Any], !journal.known.contains(kind + id.uuidString) {
-                    let data = try JSONSerialization.data(withJSONObject: payload)
-                    switch kind {
-                    case "profiles":
-                        let p = try JSONDecoder().decode(PlayerProfile.self, from: data)
-                        guard p.id == id, people.importProfile(p) else { throw URLError(.cannotWriteToFile) }
-                    case "matches":
-                        let m = try JSONDecoder().decode(MatchRecord.self, from: data)
-                        guard m.id == id, (1...4).contains(m.players.count) else { throw URLError(.cannotParseResponse) }
-                        history.importRecords([m])
-                    case "modeResults":
-                        let m = try JSONDecoder().decode(ModeResult.self, from: data)
-                        guard m.id == id, m.valid else { throw URLError(.cannotParseResponse) }
-                        modes.merge([m])
-                    default: break
-                    }
-                }
-                journal.known.insert(kind + id.uuidString)
-                journal.cursor = seq
-            }
-            try save()
-            if rows.count < 100 { break }
-        }
-        lastSync = Date()
     }
 
     private func request(_ path: String, _ method: String = "GET", _ data: Data? = nil,
@@ -191,6 +223,7 @@ final class MiniHub: ObservableObject {
             try await renew()
             return try await request(path, method, data, retry: false, query: query)
         }
+        if code == 409 && path == "sync" { throw SyncFailure.stale }
         guard code == 200 else { throw URLError(code == 409 ? .cannotWriteToFile : .badServerResponse) }
         return body
     }
@@ -229,7 +262,7 @@ final class MiniHub: ObservableObject {
             defer { busy = false }
             do {
                 try await action()
-                status = String(localized: "Uspešno")
+                status = outcome
             } catch { status = error.localizedDescription }
         }
     }
@@ -250,12 +283,14 @@ final class MiniHub: ObservableObject {
         let mirrorKey = "hub.mirror." + credential + "|" + sessionID
         mirror = UUID(uuidString: UserDefaults.standard.string(forKey: mirrorKey) ?? "") ?? UUID()
         UserDefaults.standard.set(mirror.uuidString, forKey: mirrorKey)
+        try openReplica()
         try await reloadDisplays()
     }
 
     func logout() async throws {
         schedule(false)
-        queued = 0
+        replica = HubReplica()
+        replicaFile = nil
         lastSync = nil
         sender?.cancel()
         pending = nil
@@ -358,7 +393,7 @@ final class MiniHub: ObservableObject {
             var delay = 1
             while let frame = pending, !Task.isCancelled, !displays.isEmpty {
                 pending = nil
-                do { try await publish(frame); delay = 1; status = String(localized: "Uspešno") }
+                do { try await publish(frame); delay = 1; status = outcome }
                 catch {
                     if Task.isCancelled { break }
                     if pending == nil { pending = frame }
@@ -391,6 +426,10 @@ struct HubSettings: View {
     @State private var password = ""
     @State private var code = ""
     @State private var confirm = false
+    @State private var importing = false
+    @State private var exporting = false
+    @State private var file: BackupDocument?
+    @State private var pendingArchive: LocalBackup?
     var body: some View {
         NavigationStack {
             Form {
@@ -409,16 +448,50 @@ struct HubSettings: View {
                 }
                 if hub.connected {
                     Section("Sinhronizacija") {
-                        Text("Dodaje nove profile, mečeve i treninge u oba smera. Ne prenosi izmene ni brisanja. iCloud ostaje aktivan.")
+                        Text("Sinhronizuje samo MiniHub kopiju. Lokalni podaci i iCloud ostaju nepromenjeni.")
                         Text(hub.name + " · " + hub.server)
-                        Button("Sinhronizuj") { confirm = true }
-                            .confirmationDialog("Podeliti podatke sa ovim nalogom?", isPresented: $confirm, titleVisibility: .visible) {
-                                Button("Sinhronizuj") { hub.perform { try await hub.sync() } }
-                                Button("Automatski tokom sesije") { hub.schedule(true) }
-                                Button("Otkaži", role: .cancel) {}
+                        NavigationLink("Zapisi i konflikti (\(hub.conflictCount))") {
+                            ReplicaBrowser(hub: hub)
+                        }
+                        Button("Sinhronizuj") { hub.perform { try await hub.sync() } }
+                        Button("Izaberi DartScore rezervnu kopiju") { importing = true }
+                            .fileImporter(isPresented: $importing, allowedContentTypes: [.propertyList]) { result in
+                                do {
+                                    let url = try result.get()
+                                    let scoped = url.startAccessingSecurityScopedResource()
+                                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                                    let archive = try PropertyListDecoder().decode(LocalBackup.self, from: Data(contentsOf: url))
+                                    try archive.validate()
+                                    pendingArchive = archive
+                                    confirm = true
+                                } catch { hub.status = error.localizedDescription }
                             }
+                            .confirmationDialog("Poslati sve iz kopije, uključujući priloge i podešavanja, na nalog \(hub.name) · \(hub.server)?", isPresented: $confirm, titleVisibility: .visible, presenting: pendingArchive) { archive in
+                                Button("Kopiraj i sinhronizuj") {
+                                    pendingArchive = nil
+                                    hub.perform { try hub.copyLocal(archive); try await hub.sync() }
+                                }
+                                Button("Otkaži", role: .cancel) { pendingArchive = nil }
+                            }
+                            .disabled(hub.queueCount > 0)
+                        if hub.queueCount > 0 {
+                            Text("Pre novog uvoza sinhronizuj izmene i reši konflikte.")
+                        }
+                        Button("Izvezi MiniHub kopiju") {
+                            do {
+                                file = BackupDocument(data: try hub.replica.backupData())
+                                exporting = true
+                            } catch { hub.status = error.localizedDescription }
+                        }
+                        .disabled(hub.queueCount > 0 || hub.replica.cursor == 0)
+                        .fileExporter(isPresented: $exporting, document: file, contentType: .propertyList, defaultFilename: "MiniHub-Backup") { result in
+                            if case .failure(let error) = result { hub.status = error.localizedDescription }
+                            file = nil
+                        }
+                        Text("Izvoz sadrži poslednje sinhronizovane zapise. Datoteka nije šifrovana.")
+                        if !hub.automatic { Button("Automatski tokom sesije") { hub.schedule(true) } }
                         if hub.automatic { Button("Zaustavi") { hub.schedule(false) } }
-                        Text("Na čekanju: \(hub.queued)")
+                        Text("Na čekanju: \(hub.queueCount)")
                         if let last = hub.lastSync { Text(last.formatted()) }
                     }
                     Section("Poveži TV") {
@@ -481,6 +554,92 @@ extension View {
         onChange(of: frame, initial: true) { _, current in
             guard !MiniHub.shared.displays.isEmpty else { return }
             MiniHub.shared.send(try? JSONEncoder().encode(current))
+        }
+    }
+}
+
+private struct ReplicaBrowser: View {
+    @ObservedObject var hub: MiniHub
+    @State private var search = ""
+    var body: some View {
+        List {
+            ForEach(hub.replica.records.values.sorted {
+                if $0.conflict != $1.conflict { return $0.conflict }
+                return $0.id < $1.id
+            }.filter { search.isEmpty || ($0.id + $0.label($0.value)).localizedCaseInsensitiveContains(search) }) { row in
+                NavigationLink {
+                    ReplicaDetail(hub: hub, key: row.id)
+                } label: {
+                    VStack(alignment: .leading) {
+                        Text(verbatim: row.label(row.value))
+                        Text(verbatim: row.kind + " · " + String(row.uuid.uuidString.prefix(8))).font(.caption)
+                        if row.conflict { Text("Konflikt").foregroundStyle(.orange) }
+                        else if row.pending != nil { Text("Na čekanju") }
+                    }
+                }
+            }
+        }
+        .searchable(text: $search)
+        .navigationTitle("MiniHub")
+    }
+}
+
+private struct ReplicaDetail: View {
+    @ObservedObject var hub: MiniHub
+    let key: String
+    @State private var name = ""
+    @State private var deleting: HubReplica.Record?
+    private func preview(_ bytes: Data?) -> String {
+        guard let bytes else { return "Obrisano" }
+        guard var object = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any] else { return "—" }
+        for field in ["bytes", "photoData", "logoData"] {
+            if let value = object[field] as? String {
+                object[field] = SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
+            }
+        }
+        let data = (try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])) ?? bytes
+        return String(decoding: data, as: UTF8.self)
+    }
+    var body: some View {
+        Form {
+            if let row = hub.replica.records[key] {
+                Section("MiniHub · rev. \(row.revision)") {
+                    Text(verbatim: preview(row.remote)).textSelection(.enabled)
+                }
+                if row.pending != nil {
+                    Section("Predlog sa uređaja") {
+                        Text(verbatim: preview(row.value)).textSelection(.enabled)
+                        Button("Zadrži verziju sa servera") { hub.perform { try hub.resolve(row, .server) } }
+                        if row.conflict && (!row.immutable || row.value == nil) {
+                            Button("Pripremi lokalnu verziju za slanje") { hub.perform { try hub.resolve(row, .local) } }
+                        }
+                    }
+                }
+                if !row.conflict && row.value != nil {
+                    if row.kind == "profiles" {
+                        TextField("Novo ime", text: $name)
+                        Button("Izmeni MiniHub profil") { hub.perform { try hub.resolve(row, .rename(name)) } }
+                    }
+                    Button("Obriši sa MiniHuba", role: .destructive) { deleting = row }
+                }
+                let previous = hub.replica.history.filter { $0.id == key }
+                if !previous.isEmpty {
+                    DisclosureGroup("Prethodne verzije") {
+                        ForEach(previous.indices, id: \.self) { index in
+                            Text(verbatim: preview(previous[index].remote)).textSelection(.enabled)
+                            if previous[index].pending != nil {
+                                Text(verbatim: preview(previous[index].value)).textSelection(.enabled)
+                            }
+                        }
+                    }
+                }
+                Text(hub.status)
+            }
+        }
+        .formStyle(.grouped)
+        .disabled(hub.busy)
+        .confirmationDialog("Obrisati samo MiniHub kopiju pri sledećoj sinhronizaciji?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), presenting: deleting) { row in
+            Button("Obriši", role: .destructive) { hub.perform { try hub.resolve(row, .remove) } }
         }
     }
 }

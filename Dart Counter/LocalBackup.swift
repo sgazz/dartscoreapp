@@ -112,7 +112,7 @@ struct LocalBackup: Codable {
     }
 }
 
-private nonisolated struct BackupDocument: FileDocument {
+nonisolated struct BackupDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.propertyList] }
     let data: Data
     init(data: Data) { self.data = data }
