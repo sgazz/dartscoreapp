@@ -23,7 +23,7 @@ struct HubReport: Decodable, Identifiable {
     let targets: [Target]
     var id: String { mode + "/" + player }
     var displayName: String {
-        name + (player.hasPrefix("name/") ? " · gost" : " · " + String(player.prefix(6)))
+        name + (player.hasPrefix("name/") ? " · " + String(localized: "Gost") : " · " + String(player.prefix(6)))
     }
 }
 
@@ -46,7 +46,7 @@ struct HubStatistics: View {
             else if !error.isEmpty { Text(error).foregroundStyle(.orange) }
             else if reports.isEmpty { Text("Nema završenih igara na MiniHubu za ovaj period.") }
             ForEach(Set(reports.map(\.mode)).sorted(), id: \.self) { mode in
-                Section(mode) {
+                Section(NSLocalizedString(mode, comment: "")) {
                     ForEach(reports.filter { $0.mode == mode }) { report in
                         NavigationLink {
                             HubBreakdown(report: report)
@@ -87,11 +87,14 @@ private struct HubBreakdown: View {
                 }.matchPicker()
             }
             if !showMap {
-                Section(report.mode) {
+                Section(NSLocalizedString(report.mode, comment: "")) {
                     LabeledContent("Partije", value: String(report.count))
                     ForEach(report.metrics.keys.sorted(), id: \.self) { key in
                         if let value = report.metrics[key] {
-                            LabeledContent(key, value: value.formatted(.number.precision(.fractionLength(0...2))))
+                            let formatted = key.hasSuffix(" %")
+                                ? (value / 100).formatted(.percent.precision(.fractionLength(0...2)))
+                                : value.formatted(.number.precision(.fractionLength(0...2)))
+                            LabeledContent(NSLocalizedString(key, comment: ""), value: formatted)
                         }
                     }
                 }
@@ -115,9 +118,9 @@ private struct HubBreakdown: View {
                 }
             }
             if !showMap && !report.history.isEmpty {
-                Section("Trend · \(report.trend) · \(report.history.count)") {
+                Section("Trend · \(NSLocalizedString("hub." + report.trend, value: report.trend, comment: "")) · \(report.history.count)") {
                     Chart(Array(report.history.indices), id: \.self) { index in
-                        LineMark(x: .value("Partija", index + 1), y: .value(report.trend, report.history[index]))
+                        LineMark(x: .value("Partija", index + 1), y: .value(NSLocalizedString("hub." + report.trend, value: report.trend, comment: ""), report.history[index]))
                             .symbol(.circle)
                     }
                     .frame(height: 190)

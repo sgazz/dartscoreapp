@@ -65,10 +65,10 @@ final class MiniHub: ObservableObject {
             !defaults.bool(forKey: "hub.signedOut." + credential) && HubSecret.read(credential) != nil
     }
     var connectionLabel: String {
-        if searching { return "Tražim MiniHub…" }
+        if searching { return String(localized: "Tražim MiniHub…") }
         if connected && reachable { return "MiniHub ✓" }
-        if reachable { return "Prijava" }
-        return "Offline"
+        if reachable { return String(localized: "Prijava") }
+        return String(localized: "Bez veze")
     }
 
     func discover() {
@@ -97,7 +97,7 @@ final class MiniHub: ObservableObject {
             UserDefaults.standard.set(true, forKey: "hub.privateCA." + candidate)
             self.server = candidate
             self.reachable = true
-            self.status = "MiniHub pronađen"
+            self.status = String(localized: "MiniHub pronađen")
             if self.canRestore { Task { await self.activate() } }
         }
     }
@@ -155,7 +155,7 @@ final class MiniHub: ObservableObject {
 
     func scan(_ raw: String, game: GameStore?, failure: @escaping @MainActor () -> Void) {
         guard !busy, connected, HubLAN.code(raw, server: server) != nil else {
-            status = busy ? "Pokušaj ponovo." : "Proveri da li je QR kod sa ovog MiniHub servera."
+            status = busy ? String(localized: "Pokušaj ponovo.") : String(localized: "Proveri da li je QR kod sa ovog MiniHub servera.")
             failure()
             return
         }
@@ -180,8 +180,8 @@ final class MiniHub: ObservableObject {
     var queueCount: Int { replica.records.values.filter { $0.pending != nil }.count }
     var conflictCount: Int { replica.records.values.filter { $0.conflict }.count }
     private var outcome: String {
-        if conflictCount > 0 { return "Konflikti za pregled · " + String(conflictCount) }
-        if queueCount > 0 { return "Na čekanju · " + String(queueCount) }
+        if conflictCount > 0 { return String(localized: "Konflikti za pregled") + " · " + String(conflictCount) }
+        if queueCount > 0 { return String(localized: "Na čekanju") + " · " + String(queueCount) }
         return String(localized: "Uspešno")
     }
     @Published var lastSync: Date?
@@ -913,7 +913,10 @@ struct HubSettings: View {
                                     Button("Prekini vezu · \(String(id.prefix(6)))") { hub.perform { try await hub.disconnect(id) } }
                                 }
                                 Picker("Prikaz", selection: $hub.mode) {
-                                    ForEach(["checkout","classic","minimal","statistics"],id:\.self) { Text(verbatim:$0.capitalized) }
+                                    Text("Checkout").tag("checkout")
+                                    Text("Klasični").tag("classic")
+                                    Text("Minimalni").tag("minimal")
+                                    Text("Statistika").tag("statistics")
                                 }
                                 Picker("Jezik", selection: $hub.language) {
                                     Text("English").tag("en")
@@ -1035,7 +1038,7 @@ private struct ReplicaBrowser: View {
                 } label: {
                     VStack(alignment: .leading) {
                         Text(verbatim: row.label(row.value))
-                        Text(verbatim: row.kind + " · " + String(row.uuid.uuidString.prefix(8))).font(.caption)
+                        Text(verbatim: NSLocalizedString("hub." + row.kind, value: row.kind, comment: "") + " · " + String(row.uuid.uuidString.prefix(8))).font(.caption)
                         if row.conflict { Text("Konflikt").foregroundStyle(.orange) }
                         else if row.pending != nil { Text("Na čekanju") }
                     }
@@ -1053,7 +1056,7 @@ private struct ReplicaDetail: View {
     @State private var name = ""
     @State private var deleting: HubReplica.Record?
     private func preview(_ bytes: Data?) -> String {
-        guard let bytes else { return "Obrisano" }
+        guard let bytes else { return String(localized: "Obrisano") }
         guard var object = (try? JSONSerialization.jsonObject(with: bytes)) as? [String: Any] else { return "—" }
         for field in ["bytes", "photoData", "logoData"] {
             if let value = object[field] as? String {

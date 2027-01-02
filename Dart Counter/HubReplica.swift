@@ -24,9 +24,9 @@ struct HubReplica: Codable {
         }
         var canSend: Bool { pending != nil && !conflict }
         func label(_ data: Data?) -> String {
-            guard let data else { return "Obrisano" }
+            guard let data else { return String(localized: "Obrisano") }
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-            return (object?["name"] as? String ?? kind) + " · " + String(data.count) + " B"
+            return (object?["name"] as? String ?? NSLocalizedString("hub." + kind, value: kind, comment: "")) + " · " + String(data.count) + " B"
         }
     }
     var cursor = 0

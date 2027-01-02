@@ -67,7 +67,7 @@ private struct BoardHeading: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(verbatim: title).boardText(30*u)
+            Text(LocalizedStringKey(title)).boardText(30*u)
             Spacer(minLength: 0)
             Text(verbatim: detail).boardText(23*u).foregroundStyle(.secondary)
             Button("Nova igra", action: reset)
@@ -139,7 +139,7 @@ struct ModeSegments: View {
                 Button { choice = i + offset } label: {
                     HStack(spacing: 4) {
                         if selected { Image(systemName: "checkmark") }
-                        Text(verbatim: labels[i])
+                        Text(LocalizedStringKey(labels[i]))
                     }
                 }
                 .buttonStyle(BoardKeyStyle(height: height, tint: selected ? go : neutral, size: height*0.4))
@@ -208,7 +208,7 @@ struct ShanghaiBoard: View {
                 ForEach(1...3, id: \.self) { n in
                     Button { store.hit(n) } label: {
                         VStack(spacing: 2) {
-                            Text(verbatim: ["Single", "Double", "Triple"][n-1])
+                            Text(LocalizedStringKey(["Single", "Double", "Triple"][n-1]))
                             Text(verbatim: (store.hits.contains(n) ? "✓ " : "") + "+" + String(n * store.target))
                                 .font(.system(size: 23*u, weight: .heavy))
                         }
@@ -336,7 +336,7 @@ struct PracticeBoard: View {
     var body: some View {
         ModeBoard(minimumHeight: 360) { u in
             HStack {
-                Text(verbatim: title).boardText(30*u)
+                Text(LocalizedStringKey(title)).boardText(30*u)
                 Spacer()
                 Button(checkout ? "Novi zadatak" : "Reset", action: reset)
                     .buttonStyle(BoardKeyStyle(height: 56*u, size: 21*u)).frame(width: 184*u)

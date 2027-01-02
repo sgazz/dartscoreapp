@@ -1164,7 +1164,7 @@ private struct MatchHistoryRow: View {
                             Spacer()
                             Text("\(player.legs)").font(.title3.bold()).monospacedDigit()
                         }
-                        Text(verbatim: "Average \(localizedDecimal(player.average)) · F9 \(localizedDecimal(player.firstNineAverage ?? 0)) · CO \(localizedPercentage(player.checkoutPercentage ?? 0))")
+                        Text(verbatim: "\(String(localized: "Prosek")) \(localizedDecimal(player.average)) · F9 \(localizedDecimal(player.firstNineAverage ?? 0)) · CO \(localizedPercentage(player.checkoutPercentage ?? 0))")
                             .font(.scoreDetail).foregroundStyle(.secondary)
                         Text("100+ \(player.tonPlus ?? 0) · 140+ \(player.tonFortyPlus ?? 0) · 180 \(player.maximums ?? 0) · CO max \(player.highestCheckout ?? 0)")
                             .font(.scoreDetail).foregroundStyle(.secondary)

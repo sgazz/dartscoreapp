@@ -394,7 +394,7 @@ private struct AroundClockView: View {
     var body: some View {
         Group {
             if usesFullScreens {
-                PracticeBoard(title: "AROUND THE CLOCK", value: target == 21 ? "BULL" : String(target),
+                PracticeBoard(title: "training.around.title", value: target == 21 ? "BULL" : String(target),
                               subtitle: String(localized: "POGODI"), detail: String(localized: "\(darts) bačenih strelica"),
                               record: record, reset: { round = PracticeRound(player: player); finished = false })
             } else {
