@@ -709,7 +709,11 @@ struct HubButton: View {
                 await hub.checkWhileVisible()
             }
         }
+        #if os(iOS)
+        .appScreen(isPresented: $opened) { HubSettings(game: game) }
+        #else
         .sheet(isPresented: $opened) { HubSettings(game: game) }
+        #endif
         .sheet(isPresented: $scanning) {
             TVScanner { raw in
                 scanning = false
@@ -720,6 +724,7 @@ struct HubButton: View {
 }
 
 struct HubSettings: View {
+    @State private var panel = 0
     let game: GameStore?
     @ObservedObject private var hub = MiniHub.shared
     @Environment(\.dismiss) private var dismiss
@@ -732,9 +737,24 @@ struct HubSettings: View {
     @State private var exporting = false
     @State private var file: BackupDocument?
     @State private var pendingArchive: LocalBackup?
+    @ViewBuilder private var credentials: some View {
+        TextField("Korisničko ime", text: $hub.name).disabled(hub.connected)
+        if !hub.connected {
+            SecureField("Lozinka (12+)", text: $password)
+            if hub.hasConsent {
+                Button("Isključi pozadinsku sinhronizaciju") { hub.schedule(false) }
+            }
+            Button("Prijava") { signIn(false) }.disabled(hub.server.isEmpty || hub.name.isEmpty)
+            Button("Registracija") { signIn(true) }.disabled(hub.server.isEmpty || hub.name.isEmpty)
+        } else {
+            Button("Odjava") { hub.perform { try await hub.logout() } }
+        }
+        Text(hub.status).font(.callout)
+    }
+
     var body: some View {
         NavigationStack {
-            Form {
+            MatchForm(first: "MiniHub", second: hub.connected ? "Poveži TV" : "Prijava", stackInPortrait: !hub.connected) {
                 Section("MiniHub") {
                     Text(hub.connectionLabel).bold()
                     if !hub.connected {
@@ -745,117 +765,135 @@ struct HubSettings: View {
                         TextField("https://…", text: $hub.server).disabled(hub.connected)
                         Button("Proveri vezu") { hub.perform { try await hub.test() } }
                     }
-                    TextField("Korisničko ime", text: $hub.name).disabled(hub.connected)
-                    if !hub.connected {
-                        SecureField("Lozinka (12+)", text: $password)
-                        if hub.hasConsent {
-                            Button("Isključi pozadinsku sinhronizaciju") { hub.schedule(false) }
-                        }
-                        Button("Prijava") { signIn(false) }.disabled(hub.server.isEmpty || hub.name.isEmpty)
-                        Button("Registracija") { signIn(true) }.disabled(hub.server.isEmpty || hub.name.isEmpty)
-                    } else {
-                        Button("Odjava") { hub.perform { try await hub.logout() } }
-                    }
-                    Text(hub.status).font(.callout)
+                    if !isTablet || hub.connected { credentials }
+                }
+            } trailing: {
+                if isTablet && !hub.connected {
+                    Section("Prijava") { credentials }
                 }
                 if hub.connected {
-                    Section("Poveži TV") {
-                        if let tv = URL(string: hub.server)?.appendingPathComponent("darts", isDirectory: true) {
-                            Text("Na TV-u otvori \(tv.absoluteString) i skeniraj QR kod.").font(.callout)
-                            ShareLink(item: tv) { Label("Podeli TV adresu", systemImage: "square.and.arrow.up") }
-                            #if os(macOS)
-                            Link("Otvori TV semafor", destination: tv)
-                            #endif
-                        }
-                        Button("Skeniraj TV kod", systemImage: "qrcode.viewfinder") { scanner = true }
-                        DisclosureGroup("Ručni unos i fotografija") {
-                            TextField("TV kod", text: $code)
-                            ResultQRReader(source: $code)
-                            Button("Poveži TV") { hub.perform { try await hub.pair(code, game: game); code = "" } }
-                        }
+                    if isTablet {
+                        Picker("MiniHub", selection: $panel) {
+                            Text("Poveži TV").tag(0)
+                            Text("Sinhronizacija").tag(1)
+                            Text("Uvoz i izvoz").tag(2)
+                            Text("Prikaz").tag(3)
+                            Text("Podešavanja").tag(4)
+                        }.pickerStyle(.menu)
                     }
-                    NavigationLink("MiniHub statistika") { HubStatistics(hub: hub) }
-                    Section("Sinhronizacija") {
-                        Text("Sinhronizuje samo MiniHub kopiju. Lokalni podaci i iCloud ostaju nepromenjeni.")
-                        Text(hub.name + " · " + hub.server)
-                        NavigationLink("Zapisi i konflikti (\(hub.conflictCount))") {
-                            ReplicaBrowser(hub: hub)
-                        }
-                        Button("Sinhronizuj") { hub.perform { try await hub.sync() } }
-                        Button("Izaberi DartScore rezervnu kopiju") { importing = true }
-                            .fileImporter(isPresented: $importing, allowedContentTypes: [.propertyList]) { result in
-                                do {
-                                    let url = try result.get()
-                                    let scoped = url.startAccessingSecurityScopedResource()
-                                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                                    let archive = try PropertyListDecoder().decode(LocalBackup.self, from: Data(contentsOf: url))
-                                    try archive.validate()
-                                    pendingArchive = archive
-                                    confirm = true
-                                } catch { hub.status = error.localizedDescription }
+                    if !isTablet || panel == 0 {
+                        Section("Poveži TV") {
+                            if let tv = URL(string: hub.server)?.appendingPathComponent("darts", isDirectory: true) {
+                                Text("Na TV-u otvori \(tv.absoluteString) i skeniraj QR kod.").font(.callout)
+                                ShareLink(item: tv) { Label("Podeli TV adresu", systemImage: "square.and.arrow.up") }
+                                #if os(macOS)
+                                Link("Otvori TV semafor", destination: tv)
+                                #endif
                             }
-                            .confirmationDialog("Poslati sve iz kopije, uključujući priloge i podešavanja, na nalog \(hub.name) · \(hub.server)?", isPresented: $confirm, titleVisibility: .visible, presenting: pendingArchive) { archive in
-                                Button("Kopiraj i sinhronizuj") {
-                                    pendingArchive = nil
-                                    hub.perform { try hub.copyLocal(archive); try await hub.sync() }
+                            Button("Skeniraj TV kod", systemImage: "qrcode.viewfinder") { scanner = true }
+                            DisclosureGroup("Ručni unos i fotografija") {
+                                TextField("TV kod", text: $code)
+                                ResultQRReader(source: $code)
+                                Button("Poveži TV") { hub.perform { try await hub.pair(code, game: game); code = "" } }
+                            }
+                        }
+                        NavigationLink("MiniHub statistika") { HubStatistics(hub: hub) }
+                    }
+                    if !isTablet || panel == 1 || panel == 2 {
+                        Section("Sinhronizacija") {
+                            if !isTablet || panel == 1 {
+                                Text("Sinhronizuje samo MiniHub kopiju. Lokalni podaci i iCloud ostaju nepromenjeni.")
+                                Text(hub.name + " · " + hub.server)
+                                NavigationLink("Zapisi i konflikti (\(hub.conflictCount))") {
+                                    ReplicaBrowser(hub: hub)
                                 }
-                                Button("Otkaži", role: .cancel) { pendingArchive = nil }
+                                Button("Sinhronizuj") { hub.perform { try await hub.sync() } }
                             }
-                            .disabled(hub.queueCount > 0)
-                        if hub.queueCount > 0 {
-                            Text("Pre novog uvoza sinhronizuj izmene i reši konflikte.")
-                        }
-                        Button("Izvezi MiniHub kopiju") {
-                            do {
-                                file = BackupDocument(data: try hub.replica.backupData())
-                                exporting = true
-                            } catch { hub.status = error.localizedDescription }
-                        }
-                        .disabled(hub.queueCount > 0 || hub.replica.cursor == 0)
-                        .fileExporter(isPresented: $exporting, document: file, contentType: .propertyList, defaultFilename: "MiniHub-Backup") { result in
-                            if case .failure(let error) = result { hub.status = error.localizedDescription }
-                            file = nil
-                        }
-                        Text("Izvoz sadrži poslednje sinhronizovane zapise. Datoteka nije šifrovana.")
-                        if !hub.automatic { Button("Uključi pozadinsku sinhronizaciju") { hub.schedule(true) } }
-                        if hub.automatic { Button("Zaustavi") { hub.schedule(false) } }
-                        if hub.automatic {
-                            Toggle("Šalji nove rezultate", isOn: Binding(get: { hub.shareResults }, set: { value in
-                                if value { askSharing = true } else { hub.setSharing(false) }
-                            }))
-                            .confirmationDialog("Slati buduće završene partije, imena igrača i statistiku na nalog \(hub.name) · \(hub.server)?", isPresented: $askSharing, titleVisibility: .visible) {
-                                Button("Uključi slanje") { hub.setSharing(true) }
-                                Button("Otkaži", role: .cancel) {}
+                            if !isTablet || panel == 2 {
+                                Button("Izaberi DartScore rezervnu kopiju") { importing = true }
+                                    .fileImporter(isPresented: $importing, allowedContentTypes: [.propertyList]) { result in
+                                        do {
+                                            let url = try result.get()
+                                            let scoped = url.startAccessingSecurityScopedResource()
+                                            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                                            let archive = try PropertyListDecoder().decode(LocalBackup.self, from: Data(contentsOf: url))
+                                            try archive.validate()
+                                            pendingArchive = archive
+                                            confirm = true
+                                        } catch { hub.status = error.localizedDescription }
+                                    }
+                                    .confirmationDialog("Poslati sve iz kopije, uključujući priloge i podešavanja, na nalog \(hub.name) · \(hub.server)?", isPresented: $confirm, titleVisibility: .visible, presenting: pendingArchive) { archive in
+                                        Button("Kopiraj i sinhronizuj") {
+                                            pendingArchive = nil
+                                            hub.perform { try hub.copyLocal(archive); try await hub.sync() }
+                                        }
+                                        Button("Otkaži", role: .cancel) { pendingArchive = nil }
+                                    }
+                                    .disabled(hub.queueCount > 0)
+                                if hub.queueCount > 0 {
+                                    Text("Pre novog uvoza sinhronizuj izmene i reši konflikte.")
+                                }
+                                Button("Izvezi MiniHub kopiju") {
+                                    do {
+                                        file = BackupDocument(data: try hub.replica.backupData())
+                                        exporting = true
+                                    } catch { hub.status = error.localizedDescription }
+                                }
+                                .disabled(hub.queueCount > 0 || hub.replica.cursor == 0)
+                                .fileExporter(isPresented: $exporting, document: file, contentType: .propertyList, defaultFilename: "MiniHub-Backup") { result in
+                                    if case .failure(let error) = result { hub.status = error.localizedDescription }
+                                    file = nil
+                                }
+                                Text("Izvoz sadrži poslednje sinhronizovane zapise. Datoteka nije šifrovana.")
+                            }
+                            if !isTablet || panel == 1 {
+                                if !hub.automatic { Button("Uključi pozadinsku sinhronizaciju") { hub.schedule(true) } }
+                                if hub.automatic { Button("Zaustavi") { hub.schedule(false) } }
+                                if hub.automatic {
+                                    Toggle("Šalji nove rezultate", isOn: Binding(get: { hub.shareResults }, set: { value in
+                                        if value { askSharing = true } else { hub.setSharing(false) }
+                                    }))
+                                    .confirmationDialog("Slati buduće završene partije, imena igrača i statistiku na nalog \(hub.name) · \(hub.server)?", isPresented: $askSharing, titleVisibility: .visible) {
+                                        Button("Uključi slanje") { hub.setSharing(true) }
+                                        Button("Otkaži", role: .cancel) {}
+                                    }
+                                }
+                                Text("Bez slanja novih rezultata prenose se samo MiniHub izmene. Prethodna istorija se ne šalje automatski.")
+                                if !hub.schedulingError.isEmpty { Text(hub.schedulingError).foregroundStyle(.orange) }
+                                Text("Na čekanju: \(hub.queueCount)")
+                                if let last = hub.lastSync { Text(last.formatted()) }
                             }
                         }
-                        Text("Bez slanja novih rezultata prenose se samo MiniHub izmene. Prethodna istorija se ne šalje automatski.")
-                        if !hub.schedulingError.isEmpty { Text(hub.schedulingError).foregroundStyle(.orange) }
-                        Text("Na čekanju: \(hub.queueCount)")
-                        if let last = hub.lastSync { Text(last.formatted()) }
                     }
-                    Section("Poveži TV") {
-                        Text("Upareni TV prikazuje naredne partije do prekida veze.")
-                        Button("Osveži listu ekrana") { hub.perform { try await hub.reloadDisplays() } }
-                        ForEach(hub.displays, id: \.self) { id in
-                            Button("Prekini vezu · \(String(id.prefix(6)))") { hub.perform { try await hub.disconnect(id) } }
+                    if !isTablet || panel >= 3 {
+                        Section("Poveži TV") {
+                            if !isTablet || panel == 3 {
+                                Text("Upareni TV prikazuje naredne partije do prekida veze.")
+                                Button("Osveži listu ekrana") { hub.perform { try await hub.reloadDisplays() } }
+                                ForEach(hub.displays, id: \.self) { id in
+                                    Button("Prekini vezu · \(String(id.prefix(6)))") { hub.perform { try await hub.disconnect(id) } }
+                                }
+                                Picker("Prikaz", selection: $hub.mode) {
+                                    ForEach(["checkout","classic","minimal","statistics"],id:\.self) { Text(verbatim:$0.capitalized) }
+                                }
+                                Picker("Jezik", selection: $hub.language) {
+                                    Text("English").tag("en")
+                                    Text("Srpski").tag("sr")
+                                }
+                                Stepper("Margina · \(Double(hub.safeMargin) / 100, format: .percent.precision(.fractionLength(0)))", value: $hub.safeMargin, in: 0...8)
+                                Stepper("Veličina · \(Double(hub.sizePercent) / 100, format: .percent.precision(.fractionLength(0)))", value: $hub.sizePercent, in: 75...110, step: 5)
+                            }
+                            if !isTablet || panel == 4 {
+                                Toggle("Grafički Checkout", isOn: $hub.showBoard).disabled(hub.mode != "checkout")
+                                Toggle("Tekstualni Checkout", isOn: $hub.showRoute)
+                                Toggle("Mapa pogodaka · X01", isOn: $hub.tvHeat)
+                                Toggle("Sat na TV ekranu", isOn: $hub.tvClock)
+                                Toggle("Animacije", isOn: $hub.tvAnimation)
+                                Toggle("Zvučni signali", isOn: $hub.tvSound)
+                                if hub.tvSound { Text("Na TV ekranu pritisni dugme za zvuk da pregledač dozvoli reprodukciju.") }
+                            }
+                            Button("Primeni") { hub.perform { try await hub.configure() } }
                         }
-                        Picker("Prikaz", selection: $hub.mode) {
-                            ForEach(["checkout","classic","minimal","statistics"],id:\.self) { Text(verbatim:$0.capitalized) }
-                        }
-                        Picker("Jezik", selection: $hub.language) {
-                            Text("English").tag("en")
-                            Text("Srpski").tag("sr")
-                        }
-                        Stepper("Margina · \(Double(hub.safeMargin) / 100, format: .percent.precision(.fractionLength(0)))", value: $hub.safeMargin, in: 0...8)
-                        Stepper("Veličina · \(Double(hub.sizePercent) / 100, format: .percent.precision(.fractionLength(0)))", value: $hub.sizePercent, in: 75...110, step: 5)
-                        Toggle("Grafički Checkout", isOn: $hub.showBoard).disabled(hub.mode != "checkout")
-                        Toggle("Tekstualni Checkout", isOn: $hub.showRoute)
-                        Toggle("Mapa pogodaka · X01", isOn: $hub.tvHeat)
-                        Toggle("Sat na TV ekranu", isOn: $hub.tvClock)
-                        Toggle("Animacije", isOn: $hub.tvAnimation)
-                        Toggle("Zvučni signali", isOn: $hub.tvSound)
-                        if hub.tvSound { Text("Na TV ekranu pritisni dugme za zvuk da pregledač dozvoli reprodukciju.") }
-                        Button("Primeni") { hub.perform { try await hub.configure() } }
                     }
                 }
             }

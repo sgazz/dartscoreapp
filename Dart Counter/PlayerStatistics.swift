@@ -46,8 +46,11 @@ private func metric(_ title: String, _ value: String, _ symbol: String, positive
 }
 
 struct BoardAnalytics: View {
+    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.dynamicTypeSize) private var type
     let hits: [Int: Int]
     @State private var selected = 20
+    @State private var distributionPage = false
 
     private var segments: [Int] { Array(1...20) + [25] }
 
@@ -59,77 +62,102 @@ struct BoardAnalytics: View {
         DartMultiplier.allCases.reduce(0) { $0 + count(segment, $1) }
     }
 
+    private var map: some View {
+        let peak = max(1, hits.filter { $0.key / 4 > 0 }.values.max() ?? 1)
+        return GeometryReader { proxy in
+            let side = min(proxy.size.width, proxy.size.height)
+            ZStack {
+                Image("DartBoard").resizable().scaledToFit().brightness(-0.30)
+                Canvas { context, size in
+                    let rect = CGRect(origin: .zero, size: size)
+                    for segment in segments {
+                        for multiplier in DartMultiplier.allCases where segment != 25 || multiplier != .triple {
+                            let target = CheckoutTarget(segment: segment, multiplier: multiplier, label: "")
+                            let path = CheckoutMask(targets: [target]).path(in: rect)
+                            let value = count(segment, multiplier)
+                            if value > 0 {
+                                context.fill(path, with: .color(DartPalette.green.opacity(0.17 + 0.60 * Double(value) / Double(peak))))
+                            }
+                            if segment == selected {
+                                context.stroke(path, with: .color(.white.opacity(0.75)), lineWidth: 1)
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(width: side, height: side)
+            .contentShape(Circle())
+            .gesture(SpatialTapGesture().onEnded { event in
+                guard side > 0 else { return }
+                let hit = DartboardGeometry.hit(at: event.location, in: side)
+                if hit.segment != 0 { selected = hit.segment }
+            })
+            .accessibilityHidden(true)
+            .frame(maxWidth: .infinity)
+        }
+        .aspectRatio(1, contentMode: .fit)
+        .frame(maxWidth: 410)
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private var segmentInfo: some View {
+        Picker("Segment", selection: $selected) {
+            ForEach(segments, id: \.self) { Text($0 == 25 ? "Bull" : "\($0)").tag($0) }
+        }.pickerStyle(.menu)
+        ForEach(DartMultiplier.allCases.filter { selected != 25 || $0 != .triple }) { multiplier in
+            let label = selected == 25 ? (multiplier == .double ? "Inner bull" : "Outer bull") : multiplier.title
+            LabeledContent(label, value: integer(count(selected, multiplier)))
+        }
+        let rawPoints = DartMultiplier.allCases.reduce(0) { $0 + count(selected, $1) * selected * $1.rawValue }
+        LabeledContent("Segment face-value points", value: integer(rawPoints))
+        Text("Brighter beds have more recorded hits. Counts include bust darts; face-value points are not the credited match score.")
+            .font(.scoreNote).foregroundStyle(.secondary)
+    }
+
     var body: some View {
         if hits.isEmpty {
             ContentUnavailableView("No individual darts recorded", systemImage: "scope",
                                    description: Text("Use dart-by-dart or board input. Visit totals cannot identify hit segments."))
         } else {
-            let peak = max(1, hits.filter { $0.key / 4 > 0 }.values.max() ?? 1)
             let distribution = [
                 ("Single", (1...20).reduce(0) { $0 + count($1, .single) }),
                 ("Double", (1...20).reduce(0) { $0 + count($1, .double) }),
                 ("Triple", (1...20).reduce(0) { $0 + count($1, .triple) }),
                 ("Bull", total(25)), ("Miss", total(0))
             ]
-            card("Hit map") {
-                GeometryReader { proxy in
-                    let side = min(proxy.size.width, proxy.size.height)
-                    ZStack {
-                        Image("DartBoard").resizable().scaledToFit().brightness(-0.30)
-                        Canvas { context, size in
-                            let rect = CGRect(origin: .zero, size: size)
-                            for segment in segments {
-                                for multiplier in DartMultiplier.allCases where segment != 25 || multiplier != .triple {
-                                    let target = CheckoutTarget(segment: segment, multiplier: multiplier, label: "")
-                                    let path = CheckoutMask(targets: [target]).path(in: rect)
-                                    let value = count(segment, multiplier)
-                                    if value > 0 {
-                                        context.fill(path, with: .color(DartPalette.green.opacity(0.17 + 0.60 * Double(value) / Double(peak))))
-                                    }
-                                    if segment == selected {
-                                        context.stroke(path, with: .color(.white.opacity(0.75)), lineWidth: 1)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    .frame(width: side, height: side)
-                    .contentShape(Circle())
-                    .gesture(SpatialTapGesture().onEnded { event in
-                        guard side > 0 else { return }
-                        let hit = DartboardGeometry.hit(at: event.location, in: side)
-                        if hit.segment != 0 { selected = hit.segment }
-                    })
-                    .accessibilityHidden(true)
-                    .frame(maxWidth: .infinity)
-                }
-                .aspectRatio(1, contentMode: .fit)
-                .frame(maxWidth: 410)
-                .frame(maxWidth: .infinity)
-                Picker("Segment", selection: $selected) {
-                    ForEach(segments, id: \.self) { Text($0 == 25 ? "Bull" : "\($0)").tag($0) }
-                }.pickerStyle(.menu)
-                ForEach(DartMultiplier.allCases.filter { selected != 25 || $0 != .triple }) { multiplier in
-                    let label = selected == 25 ? (multiplier == .double ? "Inner bull" : "Outer bull") : multiplier.title
-                    LabeledContent(label, value: integer(count(selected, multiplier)))
-                }
-                let rawPoints = DartMultiplier.allCases.reduce(0) { $0 + count(selected, $1) * selected * $1.rawValue }
-                LabeledContent("Segment face-value points", value: integer(rawPoints))
-                Text("Brighter beds have more recorded hits. Counts include bust darts; face-value points are not the credited match score.")
-                    .font(.scoreNote).foregroundStyle(.secondary)
+            if isTablet {
+                Picker("Dartboard", selection: $distributionPage) {
+                    Text("Hit map").tag(false)
+                    Text("Hit distribution").tag(true)
+                }.matchPicker()
             }
-            card("Hit distribution") {
-                Chart(distribution, id: \.0) { item in
-                    BarMark(x: .value("Hits", item.1), y: .value("Bed", item.0))
-                        .foregroundStyle(item.0 == "Miss" ? DartPalette.red : DartPalette.green)
-                        .annotation(position: .trailing) { Text(item.1.formatted()).font(.scoreDetail) }
-                }.frame(height: 185)
-                if let frequent = segments.filter({ total($0) > 0 }).max(by: { total($0) < total($1) }) {
-                    LabeledContent("Most-hit segment", value: frequent == 25 ? "Bull" : "\(frequent)")
+            if !isTablet || !distributionPage {
+                card("Hit map") {
+                    if isTablet && width == .regular && !type.isAccessibilitySize {
+                        HStack(spacing: 16) {
+                            map.frame(maxWidth: 235)
+                            VStack(alignment: .leading, spacing: 10) { segmentInfo }
+                        }
+                    } else {
+                        map
+                        segmentInfo
+                    }
                 }
-                LabeledContent("Recorded miss rate", value: ratio(total(0), hits.values.reduce(0, +)))
-                Text("Hit counts show where darts landed. They cannot establish accuracy without the intended target.")
-                    .font(.scoreNote).foregroundStyle(.secondary)
+            }
+            if !isTablet || distributionPage {
+                card("Hit distribution") {
+                    Chart(distribution, id: \.0) { item in
+                        BarMark(x: .value("Hits", item.1), y: .value("Bed", item.0))
+                            .foregroundStyle(item.0 == "Miss" ? DartPalette.red : DartPalette.green)
+                            .annotation(position: .trailing) { Text(item.1.formatted()).font(.scoreDetail) }
+                    }.frame(height: 185)
+                    if let frequent = segments.filter({ total($0) > 0 }).max(by: { total($0) < total($1) }) {
+                        LabeledContent("Most-hit segment", value: frequent == 25 ? "Bull" : "\(frequent)")
+                    }
+                    LabeledContent("Recorded miss rate", value: ratio(total(0), hits.values.reduce(0, +)))
+                    Text("Hit counts show where darts landed. They cannot establish accuracy without the intended target.")
+                        .font(.scoreNote).foregroundStyle(.secondary)
+                }
             }
         }
     }
@@ -213,6 +241,11 @@ struct PlayerStatisticsView: View {
     @State private var selectedProfileID: UUID? = nil
     @State private var selectedDate: Date?
     @State private var section = DashboardSection.overview
+    @State private var overviewPage = 0
+    @State private var checkoutPage = 0
+    @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var editingFilters = false
 
     private enum DashboardSection: String, CaseIterable {
         case overview = "Overview", board = "Dartboard", checkout = "Checkout", matches = "Matches"
@@ -241,27 +274,28 @@ struct PlayerStatisticsView: View {
         let totals = entries.reduce(into: AnalyticsTotals()) { $0.add($1.player) }
         ScreenStack {
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 18) {
-                    HStack(spacing: 16) {
-                        ProfileAvatarView(profile: selectedProfile, size: 56)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(selectedProfile.name).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                            Label(selectedMode?.title ?? String(localized: "X01 performance"), systemImage: selectedMode?.icon ?? "chart.xyaxis.line")
-                                .foregroundStyle(DartPalette.green)
-                                .font(.scoreBody.weight(.semibold))
-                        }
+                LazyVStack(alignment: .leading, spacing: isTablet ? 10 : 18) {
+                    if isTablet && width == .regular && !type.isAccessibilitySize {
+                        HStack(spacing: 16) { playerHeader(selectedProfile) }
+                    } else {
+                        playerHeader(selectedProfile)
                     }
-                    ModePicker(selection: $selectedMode)
                     if let selectedMode {
                         ModeDashboard(mode: selectedMode, profile: selectedProfile)
                     } else {
-                        filters(opponents)
+                        if isTablet {
+                            DisclosureGroup("Filters", isExpanded: $editingFilters) {
+                                filters(opponents)
+                            }
+                        } else { filters(opponents) }
                         Picker("Dashboard", selection: $section) {
                             ForEach(DashboardSection.allCases, id: \.self) { Text(LocalizedStringKey($0.rawValue)).tag($0) }
                         }
-                        .pickerStyle(.segmented)
+                        .matchPicker()
                         .tint(DartPalette.green)
-                        if entries.isEmpty {
+                        if isTablet && editingFilters {
+                            Button("Gotovo") { editingFilters = false }.sportsButton(prominent: true)
+                        } else if entries.isEmpty {
                             ContentUnavailableView("No matching games", systemImage: "chart.xyaxis.line",
                                                    description: Text("Play an X01 match or change the filters."))
                         } else {
@@ -280,7 +314,7 @@ struct PlayerStatisticsView: View {
                 .frame(maxWidth: desktopSize(1080, mac: 1180))
                 .frame(maxWidth: .infinity)
             }
-            .background(AppBackground())
+            .background(AppBackground(library: true))
             .navigationTitle("Statistics")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -295,7 +329,20 @@ struct PlayerStatisticsView: View {
         .onChange(of: period) { _, _ in selectedDate = nil }
         .onChange(of: gameScore) { _, _ in selectedDate = nil }
         .onChange(of: status) { _, _ in selectedDate = nil }
-        .onChange(of: opponent) { _, _ in selectedDate = nil }
+        .onChange(of: opponent) { _, _ in selectedDate = nil; overviewPage = 0 }
+    }
+
+    @ViewBuilder private func playerHeader(_ selectedProfile: PlayerProfile) -> some View {
+        HStack(spacing: 16) {
+            ProfileAvatarView(profile: selectedProfile, size: 56)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(selectedProfile.name).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                Label(selectedMode?.title ?? String(localized: "X01 performance"), systemImage: selectedMode?.icon ?? "chart.xyaxis.line")
+                    .foregroundStyle(DartPalette.green)
+                    .font(.scoreBody.weight(.semibold))
+            }
+        }
+        ModePicker(selection: $selectedMode)
     }
 
     private func filtered(_ all: [PlayerMatchEntry]) -> [PlayerMatchEntry] {
@@ -373,38 +420,58 @@ struct PlayerStatisticsView: View {
         let competitiveWins = decided.filter(\.won).count
         let checkoutVisits = totals.checkouts.values.reduce(CheckoutSample(), AnalyticsTotals.combine)
         let doubles = totals.doubles.values.reduce(CheckoutSample(), AnalyticsTotals.combine)
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: desktopSize(142, mac: 190)), spacing: 10)], spacing: 10) {
-            metric("3-dart average", decimal(totals.average), "chart.line.uptrend.xyaxis")
-            metric("First-nine average", decimal(totals.firstNine), "9.circle")
-            metric("Wins / losses", decided.isEmpty ? "—" : "\(competitiveWins) / \(decided.count - competitiveWins)", "trophy", positive: competitiveWins > 0)
-            metric("Win rate", ratio(competitiveWins, decided.count), "percent")
-            metric("Checkout per visit", ratio(checkoutVisits.finishes, checkoutVisits.opportunities), "flag.checkered")
-            metric("Double conversion", ratio(doubles.finishes, doubles.opportunities), "scope")
-            metric("Best visit", integer(totals.bestVisit), "bolt")
-            metric("Highest checkout", integer(totals.highestCheckout), "flag.checkered", positive: totals.highestCheckout != nil)
-            metric("Fastest won leg", integer(totals.bestLeg), "timer", positive: totals.bestLeg != nil)
-            metric("Darts per won leg", decimal(totals.wonLegs > 0 ? Double(totals.legDarts) / Double(totals.wonLegs) : nil), "scope")
-            metric("Visit deviation", decimal(totals.consistency), "waveform.path")
-            metric("Completed wins", integer(completed.isEmpty ? nil : wins), "checkmark.seal")
+        if isTablet {
+            Picker("Overview", selection: $overviewPage) {
+                Text("Overview").tag(0)
+                Text("Scoring trend").tag(1)
+                Text("Scoring milestones").tag(2)
+                if opponent != nil { Text("Head-to-head").tag(3) }
+            }.matchPicker()
         }
-        trend(entries)
-        card("Scoring milestones") {
-            let rows = [
-                ("60+", totals.visits > 0 ? totals.sixty : nil),
-                ("100+", totals.scoringRecords > 0 ? totals.hundreds : nil),
-                ("140+", totals.scoringRecords > 0 ? totals.oneForties : nil),
-                ("180", totals.scoringRecords > 0 ? totals.maximums : nil)
-            ]
-            Chart(rows.filter { $0.1 != nil }, id: \.0) { row in
-                BarMark(x: .value("Visits", row.1 ?? 0), y: .value("Score", row.0))
-                    .foregroundStyle(row.0 == "180" ? DartPalette.green : DartPalette.red)
-                    .cornerRadius(4)
-            }.frame(height: 164)
-            ForEach(rows, id: \.0) { row in LabeledContent(row.0, value: integer(row.1)) }
-            Text("Threshold counts overlap. 60+ requires detailed tracking; visit deviation is the standard deviation of credited visit totals, including busts as zero.")
-                .font(.scoreNote).foregroundStyle(.secondary)
+        if !isTablet || overviewPage == 0 {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: desktopSize(142, mac: 190)), spacing: 10)], spacing: 10) {
+                metric("3-dart average", decimal(totals.average), "chart.line.uptrend.xyaxis")
+                metric("First-nine average", decimal(totals.firstNine), "9.circle")
+                metric("Wins / losses", decided.isEmpty ? "—" : "\(competitiveWins) / \(decided.count - competitiveWins)", "trophy", positive: competitiveWins > 0)
+                metric("Win rate", ratio(competitiveWins, decided.count), "percent")
+                metric("Checkout per visit", ratio(checkoutVisits.finishes, checkoutVisits.opportunities), "flag.checkered")
+                metric("Double conversion", ratio(doubles.finishes, doubles.opportunities), "scope")
+                metric("Best visit", integer(totals.bestVisit), "bolt")
+                metric("Highest checkout", integer(totals.highestCheckout), "flag.checkered", positive: totals.highestCheckout != nil)
+                metric("Fastest won leg", integer(totals.bestLeg), "timer", positive: totals.bestLeg != nil)
+                metric("Darts per won leg", decimal(totals.wonLegs > 0 ? Double(totals.legDarts) / Double(totals.wonLegs) : nil), "scope")
+                metric("Visit deviation", decimal(totals.consistency), "waveform.path")
+                metric("Completed wins", integer(completed.isEmpty ? nil : wins), "checkmark.seal")
+            }
         }
-        if let opponent {
+        if !isTablet || overviewPage == 1 { trend(entries) }
+        if !isTablet || overviewPage == 2 {
+            card("Scoring milestones") {
+                let rows = [
+                    ("60+", totals.visits > 0 ? totals.sixty : nil),
+                    ("100+", totals.scoringRecords > 0 ? totals.hundreds : nil),
+                    ("140+", totals.scoringRecords > 0 ? totals.oneForties : nil),
+                    ("180", totals.scoringRecords > 0 ? totals.maximums : nil)
+                ]
+                Chart(rows.filter { $0.1 != nil }, id: \.0) { row in
+                    BarMark(x: .value("Visits", row.1 ?? 0), y: .value("Score", row.0))
+                        .foregroundStyle(row.0 == "180" ? DartPalette.green : DartPalette.red)
+                        .cornerRadius(4)
+                }.frame(height: 164)
+                if isTablet {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 130))]) {
+                        ForEach(rows, id: \.0) { row in
+                            LabeledContent(row.0, value: integer(row.1)).padding(.horizontal, 8)
+                        }
+                    }
+                } else {
+                    ForEach(rows, id: \.0) { row in LabeledContent(row.0, value: integer(row.1)) }
+                }
+                Text("Threshold counts overlap. 60+ requires detailed tracking; visit deviation is the standard deviation of credited visit totals, including busts as zero.")
+                    .font(.scoreNote).foregroundStyle(.secondary)
+            }
+        }
+        if let opponent, !isTablet || overviewPage == 3 {
             let compared = entries.flatMap(rivals).filter { identity($0) == opponent }
             let other = compared.reduce(into: AnalyticsTotals()) { $0.add($1) }
             card("Head-to-head") {
@@ -464,7 +531,7 @@ struct PlayerStatisticsView: View {
                             })
                     }
                 }
-                .frame(height: desktopSize(220, mac: 285))
+                .frame(height: isTablet ? 184 : desktopSize(220, mac: 285))
                 if let selected {
                     LabeledContent(selected.match.playedAt.formatted(date: .abbreviated, time: .omitted), value: decimal(selected.player.average))
                 }
@@ -496,25 +563,40 @@ struct PlayerStatisticsView: View {
             ContentUnavailableView("No checkout opportunities recorded", systemImage: "flag.checkered",
                                    description: Text("Detailed checkout analytics appear after eligible double-out visits."))
         } else {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: desktopSize(145, mac: 190)))], spacing: 10) {
-                metric("Checkout per visit", ratio(visits.finishes, visits.opportunities), "flag.checkered", positive: visits.finishes > 0)
-                metric("Double conversion", ratio(doubles.finishes, doubles.opportunities), "scope", positive: doubles.finishes > 0)
+            if isTablet {
+                Picker("Checkout", selection: $checkoutPage) {
+                    Text("Overview").tag(0)
+                    Text("By starting score").tag(1)
+                    Text("By finishing target").tag(2)
+                }.matchPicker()
             }
-            checkoutBreakdown("By starting score", data: totals.checkouts, double: false)
-            checkoutBreakdown("By finishing target", data: totals.doubles, double: true)
-            let measured = totals.doubles.filter { $0.value.opportunities >= 5 }.sorted { $0.key < $1.key }
-            if measured.count >= 2,
-               let strongest = measured.max(by: { conversion($0.value) < conversion($1.value) }),
-               let weakest = measured.min(by: { conversion($0.value) < conversion($1.value) }),
-               conversion(strongest.value) > conversion(weakest.value) {
-                card("Finishing strengths and practice targets") {
-                    LabeledContent("Highest conversion · \(doubleTarget(strongest.key))", value: ratio(strongest.value.finishes, strongest.value.opportunities))
-                    LabeledContent("Lowest conversion · \(doubleTarget(weakest.key))", value: ratio(weakest.value.finishes, weakest.value.opportunities))
-                    Text("Targets need at least five measured opportunities to qualify.").font(.scoreNote).foregroundStyle(.secondary)
+            if !isTablet || checkoutPage == 0 {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: desktopSize(145, mac: 190)))], spacing: 10) {
+                    metric("Checkout per visit", ratio(visits.finishes, visits.opportunities), "flag.checkered", positive: visits.finishes > 0)
+                    metric("Double conversion", ratio(doubles.finishes, doubles.opportunities), "scope", positive: doubles.finishes > 0)
                 }
             }
-            Text("Checkout conversion counts eligible visits. Double conversion counts individually entered darts thrown with a legal one-dart finish available. It measures conversion from that position; intended targets and misses at a specific double are not recorded.")
-                .font(.scoreNote).foregroundStyle(.secondary)
+            if !isTablet || checkoutPage == 1 {
+                checkoutBreakdown("By starting score", data: totals.checkouts, double: false)
+            }
+            if !isTablet || checkoutPage == 2 {
+                checkoutBreakdown("By finishing target", data: totals.doubles, double: true)
+            }
+            if !isTablet || checkoutPage == 0 {
+                let measured = totals.doubles.filter { $0.value.opportunities >= 5 }.sorted { $0.key < $1.key }
+                if measured.count >= 2,
+                   let strongest = measured.max(by: { conversion($0.value) < conversion($1.value) }),
+                   let weakest = measured.min(by: { conversion($0.value) < conversion($1.value) }),
+                   conversion(strongest.value) > conversion(weakest.value) {
+                    card("Finishing strengths and practice targets") {
+                        LabeledContent("Highest conversion · \(doubleTarget(strongest.key))", value: ratio(strongest.value.finishes, strongest.value.opportunities))
+                        LabeledContent("Lowest conversion · \(doubleTarget(weakest.key))", value: ratio(weakest.value.finishes, weakest.value.opportunities))
+                        Text("Targets need at least five measured opportunities to qualify.").font(.scoreNote).foregroundStyle(.secondary)
+                    }
+                }
+                Text("Checkout conversion counts eligible visits. Double conversion counts individually entered darts thrown with a legal one-dart finish available. It measures conversion from that position; intended targets and misses at a specific double are not recorded.")
+                    .font(.scoreNote).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -554,6 +636,9 @@ private struct PlayerMatchEntry: Identifiable {
 }
 
 struct StatisticsDashboardView: View {
+    @State private var progressPage = false
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.dynamicTypeSize) private var type
     @State private var selectedMode: MatchMode?
     @ObservedObject private var profiles = PlayerProfileStore.shared
     @ObservedObject private var history = MatchHistoryStore.shared
@@ -570,7 +655,7 @@ struct StatisticsDashboardView: View {
     var body: some View {
         ScreenStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: isTablet ? 12 : 20) {
                     if !usesFullScreens {
                         Label("Statistika", systemImage: "chart.xyaxis.line")
                             .font(.largeTitle.bold()).foregroundStyle(DartPalette.green)
@@ -610,71 +695,89 @@ struct StatisticsDashboardView: View {
                             }
                         }
                         #else
-                        card("Globalni pregled") {
-                            Text("\(profiles.profiles.count) igrača · \(history.matches.count) mečeva")
+                        if isTablet {
+                            HStack {
+                                Text("Globalni pregled").font(.scoreHeading)
+                                Spacer()
+                                Text("\(profiles.profiles.count) igrača · \(history.matches.count) mečeva")
+                            }.padding().sportsSurface()
+                        } else {
+                            card("Globalni pregled") {
+                                Text("\(profiles.profiles.count) igrača · \(history.matches.count) mečeva")
+                            }
                         }
                         #endif
                         if let selected {
-                            comparisonRow {
-                                Menu {
-                                    ForEach(profiles.profiles) { profile in
-                                        Button(profile.name) {
-                                            playerID = profile.id
-                                            if rivalID == profile.id { rivalID = nil }
+                            if isTablet {
+                                Picker("Statistika", selection: $progressPage) {
+                                    Text("Poređenje sa igračem").tag(false)
+                                    Text("Napredak").tag(true)
+                                }.matchPicker()
+                            }
+                            if !isTablet || !progressPage {
+                                comparisonRow {
+                                    Menu {
+                                        ForEach(profiles.profiles) { profile in
+                                            Button(profile.name) {
+                                                playerID = profile.id
+                                                if rivalID == profile.id { rivalID = nil }
+                                            }
                                         }
+                                    } label: {
+                                        playerCard(selected, title: "Statistika igrača", color: DartPalette.green)
                                     }
-                                } label: {
-                                    playerCard(selected, title: "Statistika igrača", color: DartPalette.green)
-                                }
-                                .buttonStyle(.plain)
-                                Menu {
-                                    Button("Bez poređenja") { rivalID = nil }
-                                    ForEach(profiles.profiles.filter { $0.id != selected.id }) { profile in
-                                        Button(profile.name) { rivalID = profile.id }
-                                    }
-                                } label: {
-                                    if let rival = profiles.profiles.first(where: { $0.id == rivalID && $0.id != selected.id }) {
-                                        playerCard(rival, title: "Poređenje sa igračem", color: DartPalette.red)
-                                    } else {
-                                        Label("Izaberi igrača za poređenje", systemImage: "person.badge.plus")
-                                            #if os(macOS)
-                                            .frame(minHeight: 58)
-                                            .font(.scoreHeading)
-                                            #endif
-                                            .foregroundStyle(DartPalette.red)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                            .padding().sportsSurface(radius: 16)
-                                    }
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            comparisonRow {
-                                summary(selected)
-                                if let rival = profiles.profiles.first(where: { $0.id == rivalID && $0.id != selected.id }) {
-                                    summary(rival)
-                                }
-                            }
-                            #if os(macOS)
-                            HStack {
-                                Text("Poslednji mečevi").font(.scoreHeading)
-                                Spacer()
-                                macSegments([5, 10, 20], selection: $limit) { String($0) }.frame(maxWidth: 390)
-                            }
-                            #else
-                            Picker("Poslednji mečevi", selection: $limit) {
-                                ForEach([5, 10, 20], id: \.self) { Text("\($0)").tag($0) }
-                            }.pickerStyle(.segmented)
-                            #endif
-                            card("Napredak · prosek po meču") {
-                                if history.playerEntries(for: selected).isEmpty {
-                                    Text("Još nema odigranih mečeva")
-                                } else {
-                                    Chart {
-                                        progress(selected, color: DartPalette.green)
+                                    .buttonStyle(.plain)
+                                    Menu {
+                                        Button("Bez poređenja") { rivalID = nil }
+                                        ForEach(profiles.profiles.filter { $0.id != selected.id }) { profile in
+                                            Button(profile.name) { rivalID = profile.id }
+                                        }
+                                    } label: {
                                         if let rival = profiles.profiles.first(where: { $0.id == rivalID && $0.id != selected.id }) {
-                                            progress(rival, color: DartPalette.red)
+                                            playerCard(rival, title: "Poređenje sa igračem", color: DartPalette.red)
+                                        } else {
+                                            Label("Izaberi igrača za poređenje", systemImage: "person.badge.plus")
+                                                #if os(macOS)
+                                                .frame(minHeight: 58)
+                                                .font(.scoreHeading)
+                                                #endif
+                                                .foregroundStyle(DartPalette.red)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                                .padding().sportsSurface(radius: 16)
                                         }
-                                    }.frame(height: desktopSize(220, mac: 285))
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                comparisonRow {
+                                    summary(selected)
+                                    if let rival = profiles.profiles.first(where: { $0.id == rivalID && $0.id != selected.id }) {
+                                        summary(rival)
+                                    }
+                                }
+                            }
+                            if !isTablet || progressPage {
+                                #if os(macOS)
+                                HStack {
+                                    Text("Poslednji mečevi").font(.scoreHeading)
+                                    Spacer()
+                                    macSegments([5, 10, 20], selection: $limit) { String($0) }.frame(maxWidth: 390)
+                                }
+                                #else
+                                Picker("Poslednji mečevi", selection: $limit) {
+                                    ForEach([5, 10, 20], id: \.self) { Text("\($0)").tag($0) }
+                                }.matchPicker()
+                                #endif
+                                card("Napredak · prosek po meču") {
+                                    if history.playerEntries(for: selected).isEmpty {
+                                        Text("Još nema odigranih mečeva")
+                                    } else {
+                                        Chart {
+                                            progress(selected, color: DartPalette.green)
+                                            if let rival = profiles.profiles.first(where: { $0.id == rivalID && $0.id != selected.id }) {
+                                                progress(rival, color: DartPalette.red)
+                                            }
+                                        }.frame(height: desktopSize(220, mac: 285))
+                                    }
                                 }
                             }
                             #if !os(macOS)
@@ -687,7 +790,7 @@ struct StatisticsDashboardView: View {
                     }
                 }.padding().frame(maxWidth: desktopSize(900, mac: 1160)).frame(maxWidth: .infinity)
             }
-            .background(AppBackground())
+            .background(AppBackground(library: true))
             .tint(DartPalette.green)
             .navigationTitle(usesFullScreens ? Text("Statistika") : Text(""))
             .toolbar { ToolbarItem(placement: usesFullScreens ? .screenBack : .automatic) { ScreenBack(fallback: "Gotovo") { dismiss() } } }
@@ -700,7 +803,9 @@ struct StatisticsDashboardView: View {
         #if os(macOS)
         HStack(alignment: .top, spacing: 16) { content() }
         #else
-        content()
+        if isTablet && widthClass == .regular && !type.isAccessibilitySize {
+            HStack(alignment: .top, spacing: 16) { content() }
+        } else { content() }
         #endif
     }
 

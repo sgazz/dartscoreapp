@@ -14,7 +14,11 @@ struct CareerCVScreen: View {
     var body: some View {
         VStack(spacing: 12) {
             if let file {
-                CVPreview(data: file.data)
+                if isTablet {
+                    TabletCV(data: file.data)
+                } else {
+                    CVPreview(data: file.data)
+                }
                 Text("CV sadrži završene nastupe, bez imena protivnika i priloga.")
                     .font(.caption).multilineTextAlignment(.center)
                 ViewThatFits(in: .horizontal) {
@@ -45,6 +49,33 @@ struct CareerCVScreen: View {
         Button("Sačuvaj PDF", systemImage: "arrow.down.doc") { saving = true }
         ShareLink(item: file, preview: SharePreview(player.name)) {
             Label("Podeli PDF", systemImage: "square.and.arrow.up")
+        }
+    }
+}
+
+private struct TabletCV: View {
+    let data: Data
+    @State private var page = 0
+
+    var body: some View {
+        if let document = PDFDocument(data: data), let sheet = document.page(at: page) {
+            GeometryReader { proxy in
+                let size = CGSize(width: proxy.size.width * 2, height: proxy.size.height * 2)
+                let thumbnail = sheet.thumbnail(of: size, for: .mediaBox)
+                #if os(macOS)
+                Image(nsImage: thumbnail)
+                    .resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
+                #else
+                Image(uiImage: thumbnail)
+                    .resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityLabel(Text(verbatim: sheet.string ?? "PDF"))
+                #endif
+            }
+            if document.pageCount > 1 {
+                Stepper(value: $page, in: 0...(document.pageCount - 1)) {
+                    Text(verbatim: "\(page + 1) / \(document.pageCount)").monospacedDigit()
+                }.frame(maxWidth: 280)
+            }
         }
     }
 }

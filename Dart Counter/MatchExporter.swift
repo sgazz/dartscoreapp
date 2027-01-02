@@ -178,10 +178,29 @@ struct MatchExportPreviewView: View {
             ScrollView { Text(match.shareText).font(.body.monospaced()).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding() }
                 .background(.thinMaterial)
         case .csv:
-            ScrollView([.horizontal, .vertical]) { Text(MatchExporter.csvText(for: match)).font(.caption.monospaced()).textSelection(.enabled).padding() }
-                .background(.thinMaterial)
+            if isTablet {
+                ScrollView {
+                    Text(MatchExporter.csvText(for: match))
+                        .font(.body.monospaced()).lineSpacing(6).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(24)
+                }.background(.thinMaterial)
+            } else {
+                ScrollView([.horizontal, .vertical]) { Text(MatchExporter.csvText(for: match)).font(.caption.monospaced()).textSelection(.enabled).padding() }
+                    .background(.thinMaterial)
+            }
         case .pdf:
-            ScrollView { MatchPDFView(match: match).frame(width: 476, height: 674).shadow(radius: 8).padding() }
+            Group {
+                if isTablet {
+                    GeometryReader { page in
+                        let scale = min(page.size.width / 476, page.size.height / 674)
+                        MatchPDFView(match: match).frame(width: 476, height: 674)
+                            .scaleEffect(scale)
+                            .position(x: page.size.width / 2, y: page.size.height / 2)
+                    }
+                } else {
+                    ScrollView { MatchPDFView(match: match).frame(width: 476, height: 674).shadow(radius: 8).padding() }
+                }
+            }
                 .background(Color.gray.opacity(0.25))
         case .image:
             MatchShareCard(match: match).aspectRatio(1200 / 630, contentMode: .fit)

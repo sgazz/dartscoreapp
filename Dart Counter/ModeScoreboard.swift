@@ -2,12 +2,15 @@ import SwiftUI
 
 // Shared by iPad and macOS. A small split window can scroll instead of shrinking the controls.
 struct ModeBoard<Content: View>: View {
+    var minimumHeight: CGFloat = 520
     @ViewBuilder let content: (CGFloat) -> Content
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
     var body: some View {
         GeometryReader { proxy in
-            let height = max(560, proxy.size.height)
-            let unit = min(height / 720, max(0.78, proxy.size.width / 850), 2.2)
+            let height = max(isTablet ? minimumHeight * max(1, scale) : 560, proxy.size.height)
+            let base = max(isTablet ? 0.82 : 0.78, proxy.size.width / (isTablet ? 690 : 850))
+            let unit = min(height / 720, base * (isTablet ? max(1, scale) : 1), 2.2)
             ScrollView {
                 VStack(spacing: 12 * unit) { content(unit) }
                     .padding(16 * unit)
@@ -27,9 +30,9 @@ struct BoardKeyStyle: ButtonStyle {
         configuration.label
             .font(.system(size: size, weight: .bold, design: .rounded))
             .lineLimit(1).minimumScaleFactor(0.48)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, isTablet ? 4 : 8)
             .frame(maxWidth: .infinity)
-            .frame(height: height)
+            .frame(height: isTablet ? max(44, height) : height)
             .foregroundStyle(.white)
             .background(tint, in: RoundedRectangle(cornerRadius: 15))
             .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(.white.opacity(0.16)))
@@ -96,6 +99,8 @@ private struct PlayerTile: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .panel(active)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 }
 
@@ -145,6 +150,15 @@ struct ModeSegments: View {
 }
 
 struct HighscoreBoard: View {
+    @Environment(\.horizontalSizeClass) private var widthClass
+    private func presets(_ u: CGFloat) -> some View {
+        ForEach([0, 26, 45, 60, 85, 100, 140, 180], id: \.self) { value in
+            Button(String(value)) { store.value = Double(value) }
+                .buttonStyle(BoardKeyStyle(height: 58*u, tint: Int(store.value) == value ? go : neutral, size: 25*u))
+                .accessibilityAddTraits(Int(store.value) == value ? .isSelected : [])
+        }
+    }
+
     @ObservedObject var store: HighscoreStore
     let reset: () -> Void
 
@@ -163,11 +177,12 @@ struct HighscoreBoard: View {
             .frame(height: 114*u)
             Slider(value: $store.value, in: 0...180, step: 1)
                 .tint(DartPalette.red).controlSize(.large).accessibilityLabel("Rezultat runde")
-            HStack {
-                ForEach([0, 26, 45, 60, 85, 100, 140, 180], id: \.self) { value in
-                    Button(String(value)) { store.value = Double(value) }
-                        .buttonStyle(BoardKeyStyle(height: 58*u, tint: Int(store.value) == value ? go : neutral, size: 25*u))
+            if isTablet {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: widthClass == .compact ? 4 : 8), spacing: 6) {
+                    presets(u)
                 }
+            } else {
+                HStack { presets(u) }
             }
             Button { store.submit() } label: {
                 Label("Potvrdi rundu", systemImage: "checkmark.circle.fill")
@@ -210,7 +225,7 @@ struct CricketBoard: View {
     let reset: () -> Void
 
     var body: some View {
-        ModeBoard { u in
+        ModeBoard(minimumHeight: 620) { u in
             BoardHeading(title: "CRICKET", detail: String(localized: "Strelica \(store.dartsInTurn + 1) od 3"), u: u, reset: reset)
             GeometryReader { proxy in
                 let width = min(122*u, proxy.size.width*0.21)
@@ -233,6 +248,7 @@ struct CricketBoard: View {
                                 ForEach(store.names.indices, id: \.self) { i in
                                     let marks = min(3, store.marks[i][number, default: 0])
                                     Text(verbatim: ["—", "/", "×", "⊗"][marks])
+                                        .accessibilityLabel(Text(verbatim: "\(store.names[i]), \(marks) / 3"))
                                         .boardText(min(rowHeight*0.82, 48*u))
                                         .foregroundStyle(marks == 3 ? Color.mint : marks > 0 ? .white : .white.opacity(0.35))
                                         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -318,7 +334,7 @@ struct PracticeBoard: View {
     let reset: () -> Void
 
     var body: some View {
-        ModeBoard { u in
+        ModeBoard(minimumHeight: 360) { u in
             HStack {
                 Text(verbatim: title).boardText(30*u)
                 Spacer()

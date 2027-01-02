@@ -77,18 +77,27 @@ struct HubStatistics: View {
 private struct HubBreakdown: View {
     let report: HubReport
     @State private var ring = 0
+    @State private var showMap = false
     var body: some View {
         List {
-            Section(report.mode) {
-                LabeledContent("Partije", value: String(report.count))
-                ForEach(report.metrics.keys.sorted(), id: \.self) { key in
-                    if let value = report.metrics[key] {
-                        LabeledContent(key, value: value.formatted(.number.precision(.fractionLength(0...2))))
+            if isTablet && report.mode == "X01" {
+                Picker("Statistika", selection: $showMap) {
+                    Text("Statistika").tag(false)
+                    Text("Mapa pogodaka").tag(true)
+                }.matchPicker()
+            }
+            if !showMap {
+                Section(report.mode) {
+                    LabeledContent("Partije", value: String(report.count))
+                    ForEach(report.metrics.keys.sorted(), id: \.self) { key in
+                        if let value = report.metrics[key] {
+                            LabeledContent(key, value: value.formatted(.number.precision(.fractionLength(0...2))))
+                        }
                     }
                 }
             }
-            if report.mode == "X01" {
-                Section("Mapa pogodaka") {
+            if report.mode == "X01" && (!isTablet || showMap) {
+                Section {
                     Picker("Prsten", selection: $ring) {
                         Text("Sve").tag(0)
                         Text("Single").tag(1)
@@ -101,9 +110,11 @@ private struct HubBreakdown: View {
                     } else {
                         BoardAnalytics(hits: counts)
                     }
+                } header: {
+                    if !isTablet { Text("Mapa pogodaka") }
                 }
             }
-            if !report.history.isEmpty {
+            if !showMap && !report.history.isEmpty {
                 Section("Trend · \(report.trend) · \(report.history.count)") {
                     Chart(Array(report.history.indices), id: \.self) { index in
                         LineMark(x: .value("Partija", index + 1), y: .value(report.trend, report.history[index]))
@@ -112,7 +123,7 @@ private struct HubBreakdown: View {
                     .frame(height: 190)
                 }
             }
-            if !report.targets.isEmpty {
+            if !showMap && !report.targets.isEmpty {
                 Section("Uspešnost po cilju") {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], spacing: 8) {
                         ForEach(report.targets, id: \.target) { cell in
@@ -136,6 +147,7 @@ private struct HubBreakdown: View {
                 }
             }
         }
+        .matchPresentation()
         .navigationTitle(report.displayName)
     }
 }

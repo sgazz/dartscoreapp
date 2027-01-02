@@ -113,6 +113,8 @@ private struct CareerDocument: FileDocument {
 }
 
 struct CareerView: View {
+    @State private var page = 0
+    @Environment(\.horizontalSizeClass) private var widthClass
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var profiles = PlayerProfileStore.shared
     @ObservedObject private var store = CareerStore.shared
@@ -168,11 +170,13 @@ struct CareerView: View {
         }.preferredColorScheme(.dark)
     }
 
-    @ViewBuilder private func card(_ player: PlayerProfile) -> some View {
-        let rows = store.entries.filter { $0.profileID == player.id }.sorted { $0.date > $1.date }
+    @ViewBuilder private func identityPanel(_ player: PlayerProfile, _ rows: [CareerEntry]) -> some View {
         CareerPlayerCard(player: player, players: profiles.profiles, rows: rows, selected: $selected)
             .id(player.id)
         ModeCareer(player: player)
+    }
+
+    @ViewBuilder private func careerActions(_ player: PlayerProfile) -> some View {
         Button {
             draft = CareerEntry(profileID: player.id)
         } label: {
@@ -211,67 +215,101 @@ struct CareerView: View {
                 .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 16))
                 .overlay(RoundedRectangle(cornerRadius: 16).stroke(DartPalette.red.opacity(0.65)))
         }.buttonStyle(.plain)
-        Text("Takmičenja").font(.scoreHeading)
-        if rows.isEmpty { Text("Još nema nastupa na takmičenjima.").foregroundStyle(.secondary) }
-        ForEach(rows) { row in
-            Button { draft = row } label: {
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(row.title).font(.scoreHeading)
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                    }
-                    Text(row.date, style: .date)
-                    Text([row.location, row.discipline, row.category].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.scoreBody)
-                    switch row.status {
-                    case .planned: Text("Planirano")
-                    case .ongoing: Text("U toku")
-                    case .finished: LabeledContent("Plasman", value: row.placement.isEmpty ? "—" : row.placement)
-                    }
-                    if row.status == .finished { AwardLabels(entry: row) }
-                }.padding().sportsSurface(radius: 16).contentShape(Rectangle())
-            }.buttonStyle(.plain)
+    }
+
+    @ViewBuilder private func card(_ player: PlayerProfile) -> some View {
+        let rows = store.entries.filter { $0.profileID == player.id }.sorted { $0.date > $1.date }
+        if isTablet {
+            Picker("Karijera", selection: $page) {
+                Text("Karijera").tag(0)
+                Text("Takmičenja").tag(1)
+                Text("Uvoz i izvoz").tag(2)
+            }.matchPicker().frame(minHeight: 48)
+            if page != 0 { Text(player.name).font(.scoreHeading) }
         }
-        HStack {
-            Button("Uvezi karijeru") { importing = true }
-            Spacer()
-            Button("Izvezi karijeru") {
-                do {
-                    document = try CareerDocument(CareerArchive(profileID: player.id, entries: rows.map(\.portable)))
-                    exporting = true
-                } catch { self.error = true }
-            }.disabled(rows.isEmpty)
-        }.buttonStyle(.bordered)
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
-            do {
-                let url = try result.get()
-                let scoped = url.startAccessingSecurityScopedResource()
-                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                let archive = try JSONDecoder().decode(CareerArchive.self, from: Data(contentsOf: url))
-                let merged = try archive.merging(into: store.entries, for: player.id)
-                if merged.count == store.entries.count { noChanges = true }
-                else { pending = archive; confirmImport = true }
-            } catch { self.error = true }
-        }
-        .confirmationDialog("Dodati nove nastupe? Postojeći zapisi ostaju nepromenjeni.", isPresented: $confirmImport, titleVisibility: .visible) {
-            Button("Uvezi karijeru") {
-                guard let pending else { return }
-                do { try store.save(pending.merging(into: store.entries, for: player.id)) }
-                catch { self.error = true }
+        if !isTablet || page == 0 {
+            if isTablet && widthClass == .regular {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 20) {
+                        VStack(spacing: 16) { identityPanel(player, rows) }.frame(minWidth: 390)
+                        VStack(spacing: 16) { careerActions(player) }.frame(minWidth: 330)
+                    }
+                    VStack(spacing: 16) {
+                        identityPanel(player, rows)
+                        careerActions(player)
+                    }
+                }
+            } else {
+                identityPanel(player, rows)
+                careerActions(player)
             }
         }
-        NavigationLink {
-            CareerCSVView(player: player).detailBack()
-        } label: {
-            Label("Uvoz iz CSV datoteke", systemImage: "tablecells.badge.ellipsis")
-                .frame(maxWidth: .infinity, minHeight: 44)
-        }.buttonStyle(.bordered)
-        Text("JSON sadrži i imena protivnika. Uvoz je moguć samo za isti profil.").font(.scoreNote)
+        if !isTablet || page == 1 {
+            Text("Takmičenja").font(.scoreHeading)
+            if rows.isEmpty { Text("Još nema nastupa na takmičenjima.").foregroundStyle(.secondary) }
+            ForEach(rows) { row in
+                Button { draft = row } label: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(row.title).font(.scoreHeading)
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                        }
+                        Text(row.date, style: .date)
+                        Text([row.location, row.discipline, row.category].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.scoreBody)
+                        switch row.status {
+                        case .planned: Text("Planirano")
+                        case .ongoing: Text("U toku")
+                        case .finished: LabeledContent("Plasman", value: row.placement.isEmpty ? "—" : row.placement)
+                        }
+                        if row.status == .finished { AwardLabels(entry: row) }
+                    }.padding().sportsSurface(radius: 16).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+            }
+        }
+        if !isTablet || page == 2 {
+            HStack {
+                Button("Uvezi karijeru") { importing = true }
+                Spacer()
+                Button("Izvezi karijeru") {
+                    do {
+                        document = try CareerDocument(CareerArchive(profileID: player.id, entries: rows.map(\.portable)))
+                        exporting = true
+                    } catch { self.error = true }
+                }.disabled(rows.isEmpty)
+            }.buttonStyle(.bordered)
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+                do {
+                    let url = try result.get()
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    let archive = try JSONDecoder().decode(CareerArchive.self, from: Data(contentsOf: url))
+                    let merged = try archive.merging(into: store.entries, for: player.id)
+                    if merged.count == store.entries.count { noChanges = true }
+                    else { pending = archive; confirmImport = true }
+                } catch { self.error = true }
+            }
+            .confirmationDialog("Dodati nove nastupe? Postojeći zapisi ostaju nepromenjeni.", isPresented: $confirmImport, titleVisibility: .visible) {
+                Button("Uvezi karijeru") {
+                    guard let pending else { return }
+                    do { try store.save(pending.merging(into: store.entries, for: player.id)) }
+                    catch { self.error = true }
+                }
+            }
+            NavigationLink {
+                CareerCSVView(player: player).detailBack()
+            } label: {
+                Label("Uvoz iz CSV datoteke", systemImage: "tablecells.badge.ellipsis")
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }.buttonStyle(.bordered)
+            Text("JSON sadrži i imena protivnika. Uvoz je moguć samo za isti profil.").font(.scoreNote)
+        }
     }
 }
 
 private struct CareerEditor: View {
+    @State private var eventPage = 0
     @Environment(\.dismiss) private var dismiss
     @State var entry: CareerEntry
     @State private var original: CareerEntry?
@@ -287,7 +325,7 @@ private struct CareerEditor: View {
 
     var body: some View {
         ScreenStack {
-            Form {
+            MatchForm(first: "Takmičenje", second: "Priznanja", stackInPortrait: false) {
                 Section("Takmičenje") {
                     TextField("Naziv takmičenja", text: $entry.title)
                     DatePicker("Datum", selection: $entry.date, displayedComponents: .date)
@@ -303,64 +341,78 @@ private struct CareerEditor: View {
                     TextField("Sezona (podrazumevano godina)", text: Binding(
                         get: { entry.season ?? "" }, set: { entry.season = $0 }))
                 }
-                Section("Priznanja") {
-                    ForEach(CareerAward.allCases, id: \.self) { award in
-                        Toggle(isOn: Binding(get: { entry.awards?.contains(award) == true }, set: { enabled in
-                            var values = entry.awards ?? []
-                            if enabled { values.insert(award) } else { values.remove(award) }
-                            entry.awards = values
-                        })) { award.badge }
-                    }
-                    TextField("Uspeh ili priznanje", text: $entry.achievement)
-                    if entry.status != .finished {
-                        Text("Priznanja se prikazuju po završetku takmičenja.").font(.scoreNote)
-                    }
-                    TextField("Izvor rezultata", text: $entry.source)
-                    ResultQRReader(source: $entry.source)
+            } trailing: {
+                if isTablet {
+                    Picker("Takmičenje", selection: $eventPage) {
+                        Text("Priznanja").tag(0)
+                        Text("Meč").tag(1)
+                        Text("Prilozi").tag(2)
+                    }.matchPicker()
                 }
-                ForEach($entry.matches) { $match in
-                    Section("Meč") {
-                        TextField("Protivnik", text: $match.opponent)
-                        TextField("Faza ili grupa", text: $match.round)
-                        TextField("Rezultat", text: $match.score)
-                        Picker("Ishod za igrača", selection: $match.outcome) {
-                            Text("Nije unet").tag(CareerMatch.Outcome?.none)
-                            Text("Pobeda").tag(Optional(CareerMatch.Outcome.win))
-                            Text("Poraz").tag(Optional(CareerMatch.Outcome.loss))
-                            Text("Nerešeno").tag(Optional(CareerMatch.Outcome.draw))
-                            Text("Bez igre").tag(Optional(CareerMatch.Outcome.walkover))
+                if !isTablet || eventPage == 0 {
+                    Section("Priznanja") {
+                        ForEach(CareerAward.allCases, id: \.self) { award in
+                            Toggle(isOn: Binding(get: { entry.awards?.contains(award) == true }, set: { enabled in
+                                var values = entry.awards ?? []
+                                if enabled { values.insert(award) } else { values.remove(award) }
+                                entry.awards = values
+                            })) { award.badge }
                         }
-                        Button("Ukloni meč", role: .destructive) {
-                            let id = match.id
-                            entry.matches.removeAll { $0.id == id }
+                        TextField("Uspeh ili priznanje", text: $entry.achievement)
+                        if entry.status != .finished {
+                            Text("Priznanja se prikazuju po završetku takmičenja.").font(.scoreNote)
                         }
+                        TextField("Izvor rezultata", text: $entry.source)
+                        ResultQRReader(source: $entry.source)
                     }
                 }
-                Button("Dodaj meč") { entry.matches.append(CareerMatch()) }
-                Section {
-                    ForEach(entry.attachments ?? []) { file in
-                        HStack {
-                            Button {
-                                if FileManager.default.fileExists(atPath: file.url.path) { preview = file.url }
-                                else { fileError = true }
-                            } label: {
-                                Label(file.name, systemImage: file.kind == .pdf ? "doc.fill" : "photo")
+                if !isTablet || eventPage == 1 {
+                    ForEach($entry.matches) { $match in
+                        Section("Meč") {
+                            TextField("Protivnik", text: $match.opponent)
+                            TextField("Faza ili grupa", text: $match.round)
+                            TextField("Rezultat", text: $match.score)
+                            Picker("Ishod za igrača", selection: $match.outcome) {
+                                Text("Nije unet").tag(CareerMatch.Outcome?.none)
+                                Text("Pobeda").tag(Optional(CareerMatch.Outcome.win))
+                                Text("Poraz").tag(Optional(CareerMatch.Outcome.loss))
+                                Text("Nerešeno").tag(Optional(CareerMatch.Outcome.draw))
+                                Text("Bez igre").tag(Optional(CareerMatch.Outcome.walkover))
                             }
-                            Spacer()
-                            Button("Ukloni prilog", systemImage: "trash", role: .destructive) {
-                                entry.attachments?.removeAll { $0.id == file.id }
-                            }.labelStyle(.iconOnly)
-                        }.buttonStyle(.borderless)
+                            Button("Ukloni meč", role: .destructive) {
+                                let id = match.id
+                                entry.matches.removeAll { $0.id == id }
+                            }
+                        }
                     }
-                    PhotosPicker(selection: $photo, matching: .images) {
-                        Label("Dodaj fotografiju", systemImage: "photo.badge.plus")
-                    }.disabled(photo != nil)
-                    Button("Dodaj sliku ili PDF", systemImage: "paperclip") { picking = true }
-                } header: { Text("Prilozi") } footer: {
-                    Text("Prilozi ostaju na uređaju i nisu deo JSON izvoza.")
+                    Button("Dodaj meč") { entry.matches.append(CareerMatch()) }
                 }
-                if existing {
-                    Button("Obriši nastup", role: .destructive) { deleting = true }
+                if !isTablet || eventPage == 2 {
+                    Section {
+                        ForEach(entry.attachments ?? []) { file in
+                            HStack {
+                                Button {
+                                    if FileManager.default.fileExists(atPath: file.url.path) { preview = file.url }
+                                    else { fileError = true }
+                                } label: {
+                                    Label(file.name, systemImage: file.kind == .pdf ? "doc.fill" : "photo")
+                                }
+                                Spacer()
+                                Button("Ukloni prilog", systemImage: "trash", role: .destructive) {
+                                    entry.attachments?.removeAll { $0.id == file.id }
+                                }.labelStyle(.iconOnly)
+                            }.buttonStyle(.borderless)
+                        }
+                        PhotosPicker(selection: $photo, matching: .images) {
+                            Label("Dodaj fotografiju", systemImage: "photo.badge.plus")
+                        }.disabled(photo != nil)
+                        Button("Dodaj sliku ili PDF", systemImage: "paperclip") { picking = true }
+                    } header: { Text("Prilozi") } footer: {
+                        Text("Prilozi ostaju na uređaju i nisu deo JSON izvoza.")
+                    }
+                    if existing {
+                        Button("Obriši nastup", role: .destructive) { deleting = true }
+                    }
                 }
             }.formStyle(.grouped).scrollContentBackground(.hidden).background { CareerBackground() }
             .quickLookPreview($preview)
@@ -742,6 +794,7 @@ struct CareerTrendPoint: Identifiable {
 }
 
 private struct SeasonDashboard: View {
+    @State private var seasonPage = 0
     let player: PlayerProfile
     @ObservedObject private var store = CareerStore.shared
     @State private var season: String?
@@ -753,47 +806,58 @@ private struct SeasonDashboard: View {
         let totals = CareerTotals(rows.filter { season == nil || $0.seasonName == season })
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        ProfileAvatarView(profile: player, size: 44)
-                        Text(player.name).font(.title2.bold())
-                    }
-                    if rows.isEmpty {
-                        Text("Za prikaz statistike završi prvi nastup.")
-                    } else {
-                        Picker("Sezona", selection: $season) {
-                            Text("Sve sezone").tag(String?.none)
-                            ForEach(seasons.reversed()) { item in Text(item.title).tag(Optional(item.title)) }
-                        }.pickerStyle(.menu).tint(DartPalette.cream)
-                        LabeledContent("Procenat pobeda", value: rate(totals)).font(.scoreHeading)
-                        Divider()
-                        LabeledContent("Nastupi", value: totals.events.formatted())
-                        LabeledContent("Priznanja", value: totals.awards.formatted())
-                        LabeledContent("Mečevi", value: totals.matches.formatted())
-                        LabeledContent("Pobede", value: totals.wins.formatted())
-                        LabeledContent("Porazi", value: totals.losses.formatted())
-                        LabeledContent("Nerešeni mečevi", value: totals.draws.formatted())
-                        if totals.walkovers > 0 { LabeledContent("Bez igre", value: totals.walkovers.formatted()) }
-                        if totals.unknown > 0 { LabeledContent("Nepoznat ishod", value: totals.unknown.formatted()) }
-                        Text("Samo završeni nastupi. Procenat pobeda uključuje pobede, poraze i nerešene mečeve.")
-                            .font(.scoreNote).foregroundStyle(.secondary)
-                    }
-                }.padding().frame(maxWidth: .infinity, alignment: .leading)
-                    .background(.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 18))
+                if isTablet && !points.isEmpty {
+                    Picker("Sezona", selection: $seasonPage) {
+                        Text("Statistika").tag(0)
+                        Text("Napredak").tag(1)
+                        Text("Nastupi").tag(2)
+                    }.matchPicker()
+                }
+                if !isTablet || seasonPage == 0 || points.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            ProfileAvatarView(profile: player, size: 44)
+                            Text(player.name).font(.title2.bold())
+                        }
+                        if rows.isEmpty {
+                            Text("Za prikaz statistike završi prvi nastup.")
+                        } else {
+                            Picker("Sezona", selection: $season) {
+                                Text("Sve sezone").tag(String?.none)
+                                ForEach(seasons.reversed()) { item in Text(item.title).tag(Optional(item.title)) }
+                            }.pickerStyle(.menu).tint(DartPalette.cream)
+                            LabeledContent("Procenat pobeda", value: rate(totals)).font(.scoreHeading)
+                            Divider()
+                            LabeledContent("Nastupi", value: totals.events.formatted())
+                            LabeledContent("Priznanja", value: totals.awards.formatted())
+                            LabeledContent("Mečevi", value: totals.matches.formatted())
+                            LabeledContent("Pobede", value: totals.wins.formatted())
+                            LabeledContent("Porazi", value: totals.losses.formatted())
+                            LabeledContent("Nerešeni mečevi", value: totals.draws.formatted())
+                            if totals.walkovers > 0 { LabeledContent("Bez igre", value: totals.walkovers.formatted()) }
+                            if totals.unknown > 0 { LabeledContent("Nepoznat ishod", value: totals.unknown.formatted()) }
+                            Text("Samo završeni nastupi. Procenat pobeda uključuje pobede, poraze i nerešene mečeve.")
+                                .font(.scoreNote).foregroundStyle(.secondary)
+                        }
+                    }.padding().frame(maxWidth: .infinity, alignment: .leading)
+                        .background(.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 18))
+                }
                 if !points.isEmpty {
-                    charts(points)
-                    ForEach(points) { point in
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text(verbatim: "\(point.id).").foregroundStyle(DartPalette.cream)
-                                Text(point.title).bold()
-                            }
-                            if let date = point.date { Text(date, style: .date) }
-                            else { LabeledContent("Nastupi", value: point.totals.events.formatted()) }
-                            LabeledContent("Mečevi", value: point.totals.matches.formatted())
-                            LabeledContent("Procenat pobeda", value: rate(point.totals))
-                            LabeledContent("Priznanja", value: point.totals.awards.formatted())
-                        }.padding().background(.black.opacity(0.74), in: RoundedRectangle(cornerRadius: 16))
+                    if !isTablet || seasonPage == 1 { charts(points) }
+                    if !isTablet || seasonPage == 2 {
+                        ForEach(points) { point in
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text(verbatim: "\(point.id).").foregroundStyle(DartPalette.cream)
+                                    Text(point.title).bold()
+                                }
+                                if let date = point.date { Text(date, style: .date) }
+                                else { LabeledContent("Nastupi", value: point.totals.events.formatted()) }
+                                LabeledContent("Mečevi", value: point.totals.matches.formatted())
+                                LabeledContent("Procenat pobeda", value: rate(point.totals))
+                                LabeledContent("Priznanja", value: point.totals.awards.formatted())
+                            }.padding().background(.black.opacity(0.74), in: RoundedRectangle(cornerRadius: 16))
+                        }
                     }
                 }
             }.padding().frame(maxWidth: desktopSize(620, mac: 940))

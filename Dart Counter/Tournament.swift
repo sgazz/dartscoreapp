@@ -276,6 +276,7 @@ private struct CupSetupView: View {
     @ObservedObject private var profiles = PlayerProfileStore.shared
     @State private var profileIDs = [UUID?](repeating: nil, count: 32)
     @State private var countText = "8"
+    @State private var rosterPage = 0
     @State private var names = Array(repeating: "", count: 32)
     @State private var gameType: GameType = .fiveOhOne
     @State private var doubleOut = true
@@ -290,7 +291,7 @@ private struct CupSetupView: View {
     private var valid: Bool { count != nil && enteredNames.allSatisfy { !$0.isEmpty } && Set(enteredNames.map { $0.lowercased() }).count == count }
 
     var body: some View {
-        Form {
+        MatchForm(first: "FORMAT KUPA", second: "IGRAČI", stackInPortrait: false) {
             Section {
                 ModeDescription("Napravi eliminacioni turnir za 2–32 igrača i prati napredovanje kroz kostur kupa.", icon: "trophy.fill")
             }
@@ -312,8 +313,18 @@ private struct CupSetupView: View {
                 Picker("Legovi", selection: $legsToWin) { ForEach(1...3, id: \.self) { Text("Prvi do \($0)").tag($0) } }
                 Picker("Setovi", selection: $setsToWin) { ForEach(1...3, id: \.self) { Text("Prvi do \($0)").tag($0) } }
             }
+        } trailing: {
             Section("IGRAČI") {
-                ForEach(0..<(count ?? 0), id: \.self) { index in
+                let total = count ?? 0
+                let last = max(0, total - 1) / 4
+                let start = isTablet ? min(last, rosterPage) * 4 : 0
+                if isTablet && last > 0 {
+                    Stepper(value: $rosterPage, in: 0...last) {
+                        Text(verbatim: "\(start + 1)–\(min(start + 4, total)) / \(total)")
+                            .font(.scoreHeading).monospacedDigit()
+                    }
+                }
+                ForEach(start..<(isTablet ? min(start + 4, total) : total), id: \.self) { index in
                     ModeNameField(number: index + 1, name: $names[index], profileID: $profileIDs[index], used: Array(profileIDs.prefix(count ?? 0)))
                 }
                 if !profiles.profiles.isEmpty {
@@ -330,6 +341,7 @@ private struct CupSetupView: View {
             }
         }
         .formStyle(.grouped)
+        .onChange(of: count) { _, _ in rosterPage = 0 }
     }
 }
 
@@ -340,6 +352,7 @@ private struct CupBracketView: View {
         return ModeSnapshot(.cup, entrants.map { ModePlayer(name: $0.name, profileID: $0.profileID) },
                             scores: entrants.map { p in matches.filter { $0.winner?.id == p.id }.count })
     }
+    @Environment(\.horizontalSizeClass) private var widthClass
     let tournament: CupTournament
     let playNext: () -> Void
     let newCup: () -> Void
@@ -348,7 +361,7 @@ private struct CupBracketView: View {
         ZStack {
             AppBackground()
             VStack(spacing: 16) {
-                if usesFullScreens {
+                if usesFullScreens && !(isTablet && widthClass == .compact) {
                     HStack(spacing: 12) {
                         if let champion = tournament.champion {
                             Label("Šampion: \(champion.name)", systemImage: "trophy.fill")
@@ -418,7 +431,44 @@ private struct CupBracketDiagram: View {
     private var contentHeight: CGFloat { bracketHeight + (hasThirdPlace ? cardHeight + 86 : 0) + padding * 2 }
     private var contentWidth: CGFloat { padding * 2 + CGFloat(tournament.rounds.count) * cardWidth + CGFloat(max(0, tournament.rounds.count - 1)) * columnGap }
 
+    @State private var selectedRound = 0
+
     var body: some View {
+        if isTablet && !tournament.rounds.isEmpty {
+            let round = min(selectedRound, tournament.rounds.count - 1)
+            let matches = tournament.rounds[round]
+            VStack {
+                Picker("Kup", selection: $selectedRound) {
+                    ForEach(tournament.rounds.indices, id: \.self) { index in
+                        Text(roundTitle(index)).tag(index)
+                    }
+                }.pickerStyle(.menu).font(.scoreHeading).frame(minHeight: 48)
+                MatchPages(count: matches.count, rowHeight: 128) { range in
+                    ScrollView {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 16)], spacing: 16) {
+                            ForEach(matches[range]) { match in
+                                CupMatchCard(match: match, active: match.id == tournament.activeMatchID)
+                                    .frame(minHeight: cardHeight)
+                            }
+                            if round == tournament.rounds.count - 1 && hasThirdPlace {
+                                VStack {
+                                    Text("3. MESTO").font(.scoreHeading)
+                                    if let third = tournament.thirdPlaceMatch {
+                                        CupMatchCard(match: third, active: third.id == tournament.activeMatchID)
+                                            .frame(minHeight: cardHeight)
+                                    } else { CupEmptyMatchCard().frame(minHeight: cardHeight) }
+                                }
+                            }
+                        }.padding()
+                    }
+                }.id(round)
+            }
+        } else {
+            diagram
+        }
+    }
+
+    private var diagram: some View {
         ScrollView([.horizontal, .vertical]) {
             ZStack(alignment: .topLeading) {
                 Canvas { context, _ in drawConnectors(context: &context) }

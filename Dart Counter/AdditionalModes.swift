@@ -127,6 +127,59 @@ private struct MacModeSetup<Actions: View>: View {
 }
 #endif
 
+// The match rules and roster stay together as the window changes shape.
+private struct TabletModeSetup<Actions: View>: View {
+    let title: String
+    let description: LocalizedStringKey
+    let minimum: Int
+    @Binding var count: Int
+    @Binding var names: [String]
+    @Binding var profileIDs: [UUID?]
+    @ViewBuilder let actions: () -> Actions
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        GeometryReader { proxy in
+            let split = proxy.size.width > proxy.size.height && proxy.size.width >= 840 && type <= .xxLarge
+            let panels = split ? AnyLayout(HStackLayout(alignment: .top, spacing: 20))
+                               : AnyLayout(VStackLayout(spacing: 20))
+            ScrollView {
+                VStack(spacing: 24) {
+                    panels {
+                        VStack(alignment: .leading, spacing: 20) {
+                            Label(title, systemImage: "scope")
+                                .sportsScore(.largeTitle)
+                                .accessibilityAddTraits(.isHeader)
+                            Text(description).font(.title3)
+                            Divider()
+                            Text("BROJ IGRAČA").font(.scoreHeading)
+                            ModeSegments(labels: (minimum...4).map(String.init), choice: $count, offset: minimum, height: 64)
+                        }
+                        .padding(24).frame(maxWidth: .infinity, alignment: .leading).sportsSurface()
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("IMENA").font(.scoreHeading)
+                            ForEach(0..<count, id: \.self) { index in
+                                ModeNameField(number: index + 1, name: $names[index],
+                                              profileID: $profileIDs[index], used: Array(profileIDs.prefix(count)))
+                                    .font(.title3).padding(10)
+                                    .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
+                            }
+                            Text("Izaberi profil za ličnu statistiku. Ručni unos je gost.")
+                                .font(.scoreBody).foregroundStyle(.secondary)
+                        }
+                        .padding(24).frame(maxWidth: .infinity).sportsSurface()
+                    }
+                    VStack(spacing: 12) { actions() }
+                        .controlSize(.large).font(.scoreHeading).frame(maxWidth: 640)
+                }
+                .padding(20)
+                .frame(maxWidth: split ? 1240 : 780, minHeight: proxy.size.height)
+                .frame(maxWidth: .infinity)
+            }
+        }
+    }
+}
+
 struct CricketSetupView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var playerCount = 2
@@ -146,28 +199,36 @@ struct CricketSetupView: View {
                         cricketActions
                     }.sportsScreen().navigationTitle("Cricket")
                     #else
-                    Form {
-                        Section {
-                            ModeDescription("Zatvori brojeve od 15 do 20 i Bull pre protivnika, uz više osvojenih poena.", icon: "number.circle.fill")
-                        }
-                        Section("BROJ IGRAČA") {
-                            Picker("Igrači", selection: $playerCount) {
-                                ForEach(1...4, id: \.self) { Text("\($0)").tag($0) }
-                            }.pickerStyle(.segmented)
-                        }
-                        Section {
-                            ForEach(0..<playerCount, id: \.self) { index in
-                                ModeNameField(number: index + 1, name: $names[index], profileID: $profileIDs[index], used: Array(profileIDs.prefix(playerCount)))
+                    if isTablet {
+                        TabletModeSetup(title: "Cricket", description: "Zatvori brojeve od 15 do 20 i Bull pre protivnika, uz više osvojenih poena.",
+                                     minimum: 1, count: $playerCount, names: $names, profileIDs: $profileIDs) {
+                            cricketActions
+                        }.sportsScreen().navigationTitle("Cricket")
+                    } else {
+                        MatchForm(first: "BROJ IGRAČA", second: "IMENA") {
+                            Section {
+                                ModeDescription("Zatvori brojeve od 15 do 20 i Bull pre protivnika, uz više osvojenih poena.", icon: "number.circle.fill")
                             }
-                        } header: {
-                            Text("IMENA")
-                        } footer: {
-                            Text("Izaberi profil za ličnu statistiku. Ručni unos je gost.")
+                            Section("BROJ IGRAČA") {
+                                Picker("Igrači", selection: $playerCount) {
+                                    ForEach(1...4, id: \.self) { Text("\($0)").tag($0) }
+                                }.matchPicker()
+                            }
+                        } trailing: {
+                            Section {
+                                ForEach(0..<playerCount, id: \.self) { index in
+                                    ModeNameField(number: index + 1, name: $names[index], profileID: $profileIDs[index], used: Array(profileIDs.prefix(playerCount)))
+                                }
+                            } header: {
+                                Text("IMENA")
+                            } footer: {
+                                Text("Izaberi profil za ličnu statistiku. Ručni unos je gost.")
+                            }
+                            cricketActions
                         }
-                        cricketActions
+                        .sportsScreen()
+                        .navigationTitle("Cricket")
                     }
-                    .sportsScreen()
-                    .navigationTitle("Cricket")
                     #endif
                 }
             }
@@ -233,7 +294,7 @@ private struct CricketGameView: View {
                         }.pickerStyle(.menu)
                         Picker("Pogodak", selection: $multiplier) {
                             Text("Single").tag(1); Text("Double").tag(2); Text("Triple").tag(3)
-                        }.pickerStyle(.segmented)
+                        }.matchPicker()
                         ForEach(CricketStore.targets, id: \.self) { target in
                             HStack {
                                 Text(target == 25 ? "BULL" : "\(target)").font(.title2.bold()).frame(width: 65)
@@ -302,7 +363,7 @@ struct TrainingHubView: View {
                         Text("Around").tag(0)
                         Text("Bob’s 27").tag(1)
                         Text("Checkout").tag(2)
-                    }.pickerStyle(.segmented).padding()
+                    }.matchPicker().padding()
                     ModeDescription("Vežbaj preciznost, double polja i checkout kombinacije kroz ciljane izazove.", icon: "figure.archery")
                         .padding(.horizontal)
                     ScrollView { practice }
@@ -546,30 +607,40 @@ private struct PartySetup: View {
             startButton
         }
         #else
-        Form {
-            if let resume {
-                Button("Nastavi partiju", systemImage: "play.fill", action: resume)
-                    .sportsButton(prominent: true)
-            }
-            Section {
-                ModeDescription(description, icon: "info.circle.fill")
-            }
-            Section("BROJ IGRAČA") {
-                Picker("Igrači", selection: $count) {
-                    ForEach(2...4, id: \.self) { Text("\($0)").tag($0) }
+        if isTablet {
+            TabletModeSetup(title: title, description: description, minimum: 2, count: $count, names: $names, profileIDs: $profileIDs) {
+                if let resume {
+                    Button("Nastavi partiju", systemImage: "play.fill", action: resume).sportsButton(prominent: true)
                 }
-                .pickerStyle(.segmented)
+                startButton
             }
-            Section {
-                ForEach(0..<count, id: \.self) { index in
-                    ModeNameField(number: index + 1, name: $names[index], profileID: $profileIDs[index], used: Array(profileIDs.prefix(count)))
+        } else {
+            MatchForm(first: "BROJ IGRAČA", second: "IMENA") {
+                if let resume {
+                    Button("Nastavi partiju", systemImage: "play.fill", action: resume)
+                        .sportsButton(prominent: true)
                 }
-            } header: {
-                Text("IMENA")
-            } footer: {
-                Text("Izaberi profil za ličnu statistiku. Ručni unos je gost.")
+                Section {
+                    ModeDescription(description, icon: "info.circle.fill")
+                }
+                Section("BROJ IGRAČA") {
+                    Picker("Igrači", selection: $count) {
+                        ForEach(2...4, id: \.self) { Text("\($0)").tag($0) }
+                    }
+                    .matchPicker()
+                }
+            } trailing: {
+                Section {
+                    ForEach(0..<count, id: \.self) { index in
+                        ModeNameField(number: index + 1, name: $names[index], profileID: $profileIDs[index], used: Array(profileIDs.prefix(count)))
+                    }
+                } header: {
+                    Text("IMENA")
+                } footer: {
+                    Text("Izaberi profil za ličnu statistiku. Ručni unos je gost.")
+                }
+                startButton
             }
-            startButton
         }
         #endif
     }
@@ -841,7 +912,7 @@ private struct KillerGame: View {
                     VStack(spacing: 16) {
                         Picker("Množilac", selection: $store.multiplier) {
                             Text("Single").tag(1); Text("Double").tag(2); Text("Triple").tag(3)
-                        }.pickerStyle(.segmented)
+                        }.matchPicker()
                         ForEach(store.names.indices, id: \.self) { index in
                             Button { store.hit(player: index) } label: {
                                 HStack {

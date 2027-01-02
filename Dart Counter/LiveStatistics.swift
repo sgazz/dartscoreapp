@@ -77,6 +77,7 @@ private struct GameStatistics: View {
     let rows: [LiveRow]
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var profiles = PlayerProfileStore.shared
+    @Environment(\.horizontalSizeClass) private var widthClass
     @State private var tab = 0
     @State private var selected: UUID?
     private var profile: PlayerProfile? {
@@ -90,33 +91,35 @@ private struct GameStatistics: View {
                     Text("Uživo").tag(0)
                     Text("Istorija").tag(1)
                     Text("Karijera").tag(2)
-                }.pickerStyle(.segmented).padding(.horizontal)
+                }.matchPicker().padding(.horizontal)
                 if tab == 0 {
-                    ScrollView {
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: usesFullScreens ? 310 : 245))], spacing: 14) {
-                            ForEach(rows.indices, id: \.self) { i in
-                                let row = rows[i]
-                                VStack(spacing: 10) {
-                                    Text(row.name).font(.title.bold()).foregroundStyle(DartPalette.green)
-                                    ForEach(row.metrics.indices, id: \.self) { j in
-                                        let item = row.metrics[j]
-                                        HStack {
-                                            Text(LocalizedStringKey(item.0)).font(.scoreBody)
-                                            Spacer()
-                                            Text(verbatim: item.1).monospacedDigit()
-                                                .font(.system(size: usesFullScreens ? 38 : 25, weight: .heavy, design: .rounded))
-                                                .lineLimit(1).minimumScaleFactor(0.55)
+                    MatchPages(count: rows.count, rowHeight: widthClass == .regular ? 215 : 410) { range in
+                        ScrollView {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: usesFullScreens ? 310 : 245))], spacing: 14) {
+                                ForEach(range, id: \.self) { i in
+                                    let row = rows[i]
+                                    VStack(spacing: 10) {
+                                        Text(row.name).font(.title.bold()).foregroundStyle(DartPalette.green)
+                                        ForEach(row.metrics.indices, id: \.self) { j in
+                                            let item = row.metrics[j]
+                                            HStack {
+                                                Text(LocalizedStringKey(item.0)).font(.scoreBody)
+                                                Spacer()
+                                                Text(verbatim: item.1).monospacedDigit()
+                                                    .font(.system(size: usesFullScreens ? 38 : 25, weight: .heavy, design: .rounded))
+                                                    .lineLimit(1).minimumScaleFactor(0.55)
+                                            }
                                         }
-                                    }
-                                    if let mode, !row.fields.isEmpty || !row.intended.isEmpty {
-                                        DisclosureGroup("Mapa pogodaka") {
-                                            if !row.fields.isEmpty { TargetGrid(mode: mode, fields: row.fields) }
-                                            if !row.intended.isEmpty { TargetGrid(mode: mode, fields: row.intended, intended: true) }
+                                        if let mode, !row.fields.isEmpty || !row.intended.isEmpty {
+                                            DisclosureGroup("Mapa pogodaka") {
+                                                if !row.fields.isEmpty { TargetGrid(mode: mode, fields: row.fields) }
+                                                if !row.intended.isEmpty { TargetGrid(mode: mode, fields: row.intended, intended: true) }
+                                            }
                                         }
-                                    }
-                                }.padding().sportsSurface(radius: 18)
-                            }
-                        }.padding()
+                                    }.padding().sportsSurface(radius: 18)
+                                }
+                            }.padding()
+                        }
                     }
                 } else if tab == 1 {
                     if let mode { ModeHistory(mode: mode) }
@@ -134,7 +137,7 @@ private struct GameStatistics: View {
                     ContentUnavailableView("Nema profila", systemImage: "person.crop.circle")
                 }
                 Spacer(minLength: 0)
-            }.sportsScreen()
+            }.sportsScreen(library: true)
             .navigationTitle(mode?.title ?? "X01")
             .toolbar {
                 ToolbarItem(placement: .screenBack) { ScreenBack { dismiss() } }

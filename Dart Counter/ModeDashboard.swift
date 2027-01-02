@@ -19,6 +19,11 @@ struct ModePicker: View {
         .accessibilityLabel("Režim igre")
         #else
         HStack(spacing: 8) {
+            if isTablet {
+                Label(selection?.title ?? "X01", systemImage: selection?.icon ?? "scope")
+                    .font(.scoreHeading).padding(.horizontal)
+                Spacer()
+            } else {
             ScrollViewReader { proxy in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -31,9 +36,10 @@ struct ModePicker: View {
                     proxy.scrollTo(mode?.rawValue ?? "X01", anchor: .center)
                 }
             }
+            }
             Menu {
                 Button("X01") { selection = nil }
-                Section("Drugi režimi") {
+                Section(isTablet ? LocalizedStringKey("Režimi igre") : LocalizedStringKey("Drugi režimi")) {
                     ForEach(MatchMode.allCases.filter { !$0.practice }) { mode in
                         Button(mode.title, systemImage: mode.icon) { selection = mode }
                     }
@@ -44,7 +50,12 @@ struct ModePicker: View {
                     }
                 }
             } label: {
-                Image(systemName: "list.bullet").frame(width: 44, height: 44)
+                if isTablet {
+                    Label("Izaberi režim", systemImage: "chevron.up.chevron.down")
+                        .font(.headline).padding(.horizontal).frame(minHeight: 48).sportsSurface()
+                } else {
+                    Image(systemName: "list.bullet").frame(width: 44, height: 44)
+                }
             }
             .foregroundStyle(.primary)
             .accessibilityLabel("Izaberi režim")
@@ -94,10 +105,12 @@ struct ModeHistory: View {
         if results.isEmpty {
             ContentUnavailableView("Još nema rezultata", systemImage: mode.icon)
         } else {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 12) {
-                    ForEach(results) { result in ModeResultCard(result: result) }
-                }.padding().frame(maxWidth: desktopSize(920, mac: 1120)).frame(maxWidth: .infinity)
+            MatchPages(count: results.count, rowHeight: 232) { range in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        ForEach(results[range]) { result in ModeResultCard(result: result) }
+                    }.padding().frame(maxWidth: desktopSize(920, mac: 1120)).frame(maxWidth: .infinity)
+                }
             }
         }
     }
@@ -144,6 +157,7 @@ private struct ModeResultCard: View {
 }
 
 struct ModeDashboard: View {
+    @State private var page = 0
     let mode: MatchMode
     let profile: PlayerProfile
     @ObservedObject private var data = ModeResults.shared
@@ -172,7 +186,7 @@ struct ModeDashboard: View {
                     Text("Zadnjih 10").tag(10)
                     Text("30 dana").tag(30)
                     Text("90 dana").tag(90)
-                }.pickerStyle(.segmented).frame(maxWidth: 550)
+                }.matchPicker().frame(maxWidth: 550)
                 if mode.competitive && !others.isEmpty {
                     Picker("Protivnik", selection: $opponent) {
                         Text("Svi protivnici").tag(UUID?.none)
@@ -182,23 +196,37 @@ struct ModeDashboard: View {
                 if summary.rows.isEmpty {
                     ContentUnavailableView("Još nema rezultata", systemImage: mode.icon)
                 } else {
-                    stats(summary)
-                    if mode == .cricket {
-                        Text("MPR je broj važećih oznaka na tri strelice.").font(.scoreNote).foregroundStyle(.secondary)
+                    if isTablet {
+                        Picker("Statistika", selection: $page) {
+                            Text("Statistika").tag(0)
+                            Text("Dashboard").tag(1)
+                            Text("Nedavni rezultati").tag(2)
+                        }.matchPicker().frame(minHeight: 48)
                     }
-                    if summary.rows.count > 1 { progress(summary) }
-                    if !summary.fields.isEmpty { TargetGrid(mode: mode, fields: summary.fields) }
-                    if mode == .cricket {
-                        if !summary.aims.isEmpty {
-                            TargetGrid(mode: mode, fields: summary.aims, intended: true)
-                        } else {
-                            Text("Za preciznost po broju izaberi cilj pre bacanja u Cricketu.")
-                                .font(.scoreBody).foregroundStyle(.secondary)
+                    if !isTablet || page == 0 {
+                        stats(summary)
+                        if mode == .cricket {
+                            Text("MPR je broj važećih oznaka na tri strelice.").font(.scoreNote).foregroundStyle(.secondary)
                         }
                     }
-                    if mode.competitive { comparison(summary) }
-                    Label("Nedavni rezultati", systemImage: "clock.arrow.circlepath").font(.scoreHeading)
-                    ForEach(summary.matches.prefix(5)) { result in ModeResultCard(result: result) }
+                    if !isTablet || page == 1 {
+                        if summary.rows.count > 1 { progress(summary) }
+                        else if isTablet { stats(summary) }
+                        if !summary.fields.isEmpty { TargetGrid(mode: mode, fields: summary.fields) }
+                        if mode == .cricket {
+                            if !summary.aims.isEmpty {
+                                TargetGrid(mode: mode, fields: summary.aims, intended: true)
+                            } else {
+                                Text("Za preciznost po broju izaberi cilj pre bacanja u Cricketu.")
+                                    .font(.scoreBody).foregroundStyle(.secondary)
+                            }
+                        }
+                        if mode.competitive { comparison(summary) }
+                    }
+                    if !isTablet || page == 2 {
+                        Label("Nedavni rezultati", systemImage: "clock.arrow.circlepath").font(.scoreHeading)
+                        ForEach(summary.matches.prefix(5)) { result in ModeResultCard(result: result) }
+                    }
                 }
             }
         }

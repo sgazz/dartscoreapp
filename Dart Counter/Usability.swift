@@ -127,7 +127,7 @@ struct UsabilitySettingsView: View {
 
     var body: some View {
         ScreenStack {
-            Form {
+            MatchForm(first: "Podešavanja", second: "Prenos podataka") {
                 Section("POVRATNA INFORMACIJA") {
                     Toggle("Zvukovi", systemImage: "speaker.wave.2.fill", isOn: binding(\.soundEnabled))
                     Toggle("Haptika", systemImage: "waveform", isOn: binding(\.hapticsEnabled))
@@ -146,9 +146,10 @@ struct UsabilitySettingsView: View {
                     #else
                     Picker("Tema", selection: binding(\.theme)) {
                         ForEach(AppTheme.allCases) { Text($0.title).tag($0) }
-                    }.pickerStyle(.segmented)
+                    }.matchPicker()
                     #endif
                 }
+            } trailing: {
                 Section("MiniHub") { HubButton() }
                 BackupSection()
                 Section("PRISTUPAČNOST") {
@@ -156,7 +157,7 @@ struct UsabilitySettingsView: View {
                     Text("Kontrole imaju minimalnu visinu od 44 pt i opisne oznake za čitač ekrana.").font(.scoreNote).foregroundStyle(.secondary)
                 }
             }
-            .sportsScreen()
+            .sportsScreen(library: true)
             .navigationTitle("Podešavanja")
             .toolbar {
                 if showsCloseButton {

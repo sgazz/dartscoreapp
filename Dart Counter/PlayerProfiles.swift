@@ -228,6 +228,8 @@ enum ProfileImageProcessor {
 }
 
 struct PlayerProfilesView: View {
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.dynamicTypeSize) private var type
     @ObservedObject private var store = PlayerProfileStore.shared
     @Environment(\.dismiss) private var dismiss
     @State private var editorProfile: PlayerProfile?
@@ -241,54 +243,59 @@ struct PlayerProfilesView: View {
 
     var body: some View {
         ScreenStack {
-            List {
-                if store.profiles.isEmpty {
-                    ContentUnavailableView("Nema profila", systemImage: "person.crop.circle.badge.plus", description: Text("Napravi profil sa avatarom ili fotografijom."))
-                } else {
-                    Section {
-                        ForEach(store.profiles) { profile in
-                            HStack(spacing: 12) {
-                                ProfileAvatarView(profile: profile, size: desktopSize(50, mac: 72))
-                                VStack(alignment: .leading, spacing: 3) {
-                                    HStack { Text(profile.name).font(.scoreHeading); PlayerLogo(data: profile.logoData, size: 36) }
-                                    let summary = MatchHistoryStore.shared.statisticsSummary(for: profile)
-                                    Text("\(summary.matches) mečeva")
-                                        .font(.scoreNote).foregroundStyle(.secondary)
-                                    HStack {
-                                        Button("Uredi") { editorProfile = profile }
-                                        Button("Statistika") { statisticsProfile = profile }
-                                        Button("Podeli profil") { exportProfile = profile }
+            MatchPages(count: store.profiles.count, rowHeight: widthClass == .compact ? 278 : 178) { range in
+                List {
+                    if store.profiles.isEmpty {
+                        ContentUnavailableView("Nema profila", systemImage: "person.crop.circle.badge.plus", description: Text("Napravi profil sa avatarom ili fotografijom."))
+                    } else {
+                        Section {
+                            ForEach(store.profiles[range]) { profile in
+                                HStack(spacing: 12) {
+                                    ProfileAvatarView(profile: profile, size: desktopSize(50, mac: 72))
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        HStack { Text(profile.name).font(.scoreHeading); PlayerLogo(data: profile.logoData, size: 36) }
+                                        let summary = MatchHistoryStore.shared.statisticsSummary(for: profile)
+                                        Text("\(summary.matches) mečeva")
+                                            .font(.scoreNote).foregroundStyle(.secondary)
+                                        let actions = isTablet && (widthClass == .compact || type.isAccessibilitySize)
+                                            ? AnyLayout(VStackLayout(alignment: .leading))
+                                            : AnyLayout(HStackLayout(spacing: isTablet ? 20 : nil))
+                                        actions {
+                                            Button("Uredi") { editorProfile = profile }.frame(minHeight: isTablet ? 44 : nil)
+                                            Button("Statistika") { statisticsProfile = profile }.frame(minHeight: isTablet ? 44 : nil)
+                                            Button("Podeli profil") { exportProfile = profile }.frame(minHeight: isTablet ? 44 : nil)
+                                        }
+                                        #if os(macOS)
+                                        .buttonStyle(.bordered).controlSize(.large)
+                                        #else
+                                        .buttonStyle(.borderless)
+                                        #endif
+                                        .font(.scoreNote.bold())
+                                        .tint(DartPalette.green)
                                     }
-                                    #if os(macOS)
-                                    .buttonStyle(.bordered).controlSize(.large)
-                                    #else
+                                    Spacer()
+                                    Button(role: .destructive) { profileToDelete = profile } label: {
+                                        Label("Obriši profil", systemImage: "trash")
+                                            .labelStyle(.iconOnly).frame(width: 44, height: 44)
+                                            .contentShape(Rectangle())
+                                    }
                                     .buttonStyle(.borderless)
-                                    #endif
-                                    .font(.scoreNote.bold())
-                                    .tint(DartPalette.green)
+                                    .accessibilityValue(Text(profile.name))
                                 }
-                                Spacer()
-                                Button(role: .destructive) { profileToDelete = profile } label: {
-                                    Label("Obriši profil", systemImage: "trash")
-                                        .labelStyle(.iconOnly).frame(width: 44, height: 44)
-                                        .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.borderless)
-                                .accessibilityValue(Text(profile.name))
+                                .contentShape(Rectangle())
+                                .padding(.vertical, 6)
+                                .padding(.horizontal, 8)
+                                .background(DartPalette.green.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
+                                .overlay(RoundedRectangle(cornerRadius: 14).stroke(DartPalette.green.opacity(0.22), lineWidth: 1))
                             }
-                            .contentShape(Rectangle())
-                            .padding(.vertical, 6)
-                            .padding(.horizontal, 8)
-                            .background(DartPalette.green.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
-                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(DartPalette.green.opacity(0.22), lineWidth: 1))
+                        } header: {
+                            Label("IGRAČI", systemImage: "person.2.fill")
+                                .foregroundStyle(DartPalette.green)
                         }
-                    } header: {
-                        Label("IGRAČI", systemImage: "person.2.fill")
-                            .foregroundStyle(DartPalette.green)
                     }
                 }
             }
-            .sportsScreen()
+            .sportsScreen(library: true)
             .navigationTitle("Profili igrača")
             .toolbar {
                 if showsCloseButton {
@@ -367,7 +374,7 @@ private struct ProfileEditorView: View {
 
     var body: some View {
         ScreenStack {
-            Form {
+            MatchForm(first: "OSNOVNO", second: "AVATAR ILI FOTOGRAFIJA") {
                 Section("PREGLED") {
                     HStack { Spacer(); ProfileAvatarView(profile: previewProfile, size: 110); Spacer() }
                         .listRowBackground(Color.clear)
@@ -383,6 +390,7 @@ private struct ProfileEditorView: View {
                         }
                     }
                 }
+            } trailing: {
                 Section("AVATAR ILI FOTOGRAFIJA") {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack {
@@ -434,7 +442,7 @@ private struct ProfileEditorView: View {
                 } catch { if !Task.isCancelled { logoError = true } }
             }
             .alert("Logo nije moguće učitati.", isPresented: $logoError) {}
-            .sportsScreen()
+            .sportsScreen(library: true)
             .navigationTitle(profile == nil ? "Novi profil" : "Uredi profil")
             .toolbar {
                 ToolbarItem(placement: .screenBack) { ScreenBack(fallback: "Otkaži", confirm: changed) { dismiss() } }
@@ -503,7 +511,7 @@ private struct ProfileExportPreview: View {
                 Spacer()
             }
             .padding(24)
-            .sportsScreen()
+            .sportsScreen(library: true)
             .navigationTitle("Podeli profil")
             .toolbar { ToolbarItem(placement: usesFullScreens ? .screenBack : .automatic) { ScreenBack(fallback: "Gotovo") { dismiss() } } }
         }
