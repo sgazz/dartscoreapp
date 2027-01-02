@@ -22,6 +22,15 @@ struct DiscoveryTests {
         }
     }
 
+    @Test func scanBeforeLogin() {
+        let path = "/darts/?controller#001234"
+        #expect(HubLAN.pairingOrigin(HubLAN.home + path) == HubLAN.home)
+        for url in ["https://example.com", "http://192.168.2.2:8443", "https://127.0.0.1:8443", "https://192.168.2.2:444"] {
+            #expect(HubLAN.pairingOrigin(url + path) == nil)
+        }
+        #expect(HubLAN.pairingOrigin("001234") == nil)
+    }
+
     @Test func discoveryResources() {
         let services = Bundle.main.infoDictionary?["NSBonjourServices"] as? [String]
         #expect(services?.contains(HubLAN.service) == true)

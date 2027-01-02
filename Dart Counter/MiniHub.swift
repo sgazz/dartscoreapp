@@ -75,13 +75,16 @@ final class MiniHub: ObservableObject {
         guard !connected, !busy, !searching else { return }
         nextSearch?.cancel()
         searching = true
+        status = ""
         let original = server
         discovery.search { [weak self] candidate in
             guard let self else { return }
             self.searching = false
             guard !self.busy, !self.connected, self.server == original else { return }
             guard let candidate else {
-                self.status = "MiniHub nije pronađen. Proveri lokalnu mrežu ili unesi adresu ručno."
+                self.reachable = false
+                self.status = [String(localized: "Proveri Wi-Fi i dozvolu za lokalnu mrežu."), self.discovery.failure]
+                    .compactMap { $0 }.joined(separator: "\n")
                 if self.server.isEmpty && self.foreground {
                     self.nextSearch = Task { [weak self] in
                         try? await Task.sleep(for: .seconds(60))
@@ -96,6 +99,25 @@ final class MiniHub: ObservableObject {
             self.reachable = true
             self.status = "MiniHub pronađen"
             if self.canRestore { Task { await self.activate() } }
+        }
+    }
+
+    func prepareTV(_ raw: String, verified: @escaping @MainActor (String) -> Void) {
+        guard !busy, !connected, let address = HubLAN.pairingOrigin(raw),
+              server.isEmpty || server == address || server == address + "/",
+              let digits = HubLAN.code(raw, server: address) else {
+            status = String(localized: "Proveri da li je QR kod sa ovog MiniHub servera.")
+            return
+        }
+        discovery.stop()
+        nextSearch?.cancel()
+        searching = false
+        perform {
+            try await self.discovery.verify(address)
+            if self.server.isEmpty { self.server = address }
+            UserDefaults.standard.set(true, forKey: "hub.privateCA." + self.server)
+            self.reachable = true
+            verified(digits)
         }
     }
 
@@ -731,6 +753,8 @@ struct HubSettings: View {
     @State private var password = ""
     @State private var code = ""
     @State private var scanner = false
+    @State private var pendingTV: (code: String, server: String, date: Date)?
+    @State private var advanced = false
     @State private var confirm = false
     @State private var askSharing = false
     @State private var importing = false
@@ -759,10 +783,25 @@ struct HubSettings: View {
                     Text(hub.connectionLabel).bold()
                     if !hub.connected {
                         Button("Pronađi MiniHub") { hub.discover() }.disabled(hub.searching)
+                        Button("Skeniraj TV kod", systemImage: "qrcode.viewfinder") { scanner = true }
+                        if pendingTV != nil {
+                            Text("TV kod je očitan. Prijavi se za povezivanje.").font(.callout)
+                        }
+                        if !hub.searching && !hub.reachable {
+                            #if os(iOS)
+                            Button("Otvori podešavanja aplikacije") {
+                                if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                            }
+                            #endif
+                        }
                     }
                     if !hub.server.isEmpty { Text(verbatim: hub.server).font(.caption) }
-                    DisclosureGroup("Napredna podešavanja") {
+                    DisclosureGroup("Napredna podešavanja", isExpanded: $advanced) {
                         TextField("https://…", text: $hub.server).disabled(hub.connected)
+                            .autocorrectionDisabled()
+                            #if os(iOS)
+                            .textInputAutocapitalization(.never).keyboardType(.URL)
+                            #endif
                         Button("Proveri vezu") { hub.perform { try await hub.test() } }
                     }
                     if !isTablet || hub.connected { credentials }
@@ -902,8 +941,21 @@ struct HubSettings: View {
             .sheet(isPresented: $scanner) {
                 TVScanner { raw in
                     scanner = false
-                    hub.scan(raw, game: game) {}
+                    if hub.connected {
+                        hub.scan(raw, game: game) {}
+                    } else {
+                        pendingTV = nil
+                        hub.prepareTV(raw) { digits in
+                            pendingTV = (digits, hub.server, Date())
+                        }
+                    }
                 }
+            }
+            .onChange(of: hub.searching, initial: true) { _, searching in
+                if !searching && !hub.connected && hub.server.isEmpty { advanced = true }
+            }
+            .onChange(of: hub.server) { _, value in
+                if pendingTV?.server != value { pendingTV = nil }
             }
             .navigationTitle("MiniHub")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Gotovo") { dismiss() } } }
@@ -916,8 +968,21 @@ struct HubSettings: View {
         hub.perform {
             try await hub.login(password, register: register)
             password = ""
+            if let pending = pendingTV {
+                pendingTV = nil
+                guard pending.server == hub.server, Date().timeIntervalSince(pending.date) < 180 else {
+                    throw TVPairError.rescan
+                }
+                do { try await hub.pair(pending.code, game: game) }
+                catch { throw TVPairError.rescan }
+            }
         }
     }
+}
+
+private enum TVPairError: LocalizedError {
+    case rescan
+    var errorDescription: String? { String(localized: "Prijava je uspela. Proveri TV i skeniraj važeći kod.") }
 }
 
 nonisolated struct TVPerformance: Encodable, Equatable {

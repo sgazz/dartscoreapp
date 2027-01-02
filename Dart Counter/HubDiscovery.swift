@@ -5,6 +5,7 @@ import Security
 nonisolated enum HubLAN {
     static let service = "_dartscore._tcp"
     static let port = 8443
+    static let home = "https://192.168.2.2:8443"
     // Only signed application updates may add a replacement CA.
     static let anchors = ["MiniHubLAN", "MiniHubNext"].compactMap { name -> SecCertificate? in
         guard let url = Bundle.main.url(forResource: name, withExtension: "cer"),
@@ -13,11 +14,17 @@ nonisolated enum HubLAN {
     }
 
     static func origin(_ address: String) -> String? {
-        guard let ip = IPv4Address(address), ip.debugDescription == address else { return nil }
+        guard let ip = IPv4Address(address), ip.rawValue.map({ String($0) }).joined(separator: ".") == address else { return nil }
         let octets = Array(ip.rawValue)
         guard octets[0] == 10 || (octets[0] == 192 && octets[1] == 168) ||
                 (octets[0] == 172 && (16...31).contains(octets[1])) else { return nil }
         return "https://\(address):\(port)"
+    }
+
+    static func pairingOrigin(_ raw: String) -> String? {
+        guard let host = URLComponents(string: raw)?.host, let server = origin(host),
+              code(raw, server: server) != nil else { return nil }
+        return server
     }
 
     static func code(_ input: String, server: String) -> String? {
@@ -85,9 +92,41 @@ final class HubDiscovery {
         probes = [:]
     }
 
+    private(set) var failure: String?
+
+    func verify(_ origin: String) async throws {
+        guard let url = URL(string: origin + "/api/v1/health"),
+              let host = url.host, HubLAN.origin(host) == origin else { throw URLError(.badURL) }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 6)
+        request.allowsCellularAccess = false
+        let (data, response) = try await session.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONDecoder().decode([String:String].self, from: data),
+              json["version"]?.hasPrefix("dc") == true else { throw URLError(.badServerResponse) }
+    }
+
+    private func probe(_ address: String, token: UUID, done: @escaping @MainActor (String?) -> Void) {
+        guard generation == token, probes[address] == nil, probes.count < 7 else { return }
+        probes[address] = Task {
+            do {
+                try await verify(address)
+                guard generation == token else { return }
+                stop()
+                done(address)
+            } catch {
+                guard generation == token else { return }
+                if address == HubLAN.home || failure == nil {
+                    failure = address + " · " + error.localizedDescription + " (" + String((error as NSError).code) + ")"
+                }
+            }
+        }
+    }
+
     func search(_ done: @escaping @MainActor (String?) -> Void) {
         stop()
+        failure = nil
         let token = generation
+        probe(HubLAN.home, token: token, done: done)
         let scan = NWBrowser(for: .bonjourWithTXTRecord(type: HubLAN.service, domain: "local."), using: .tcp)
         browser = scan
         scan.browseResultsChangedHandler = { [weak self] results, _ in
@@ -97,17 +136,7 @@ final class HubDiscovery {
             }
             Task { @MainActor [weak self] in
                 guard let self, self.generation == token else { return }
-                for address in addresses where self.probes.count < 6 && self.probes[address] == nil {
-                    self.probes[address] = Task {
-                        guard let url = URL(string: address + "/api/v1/health"),
-                              let (data, response) = try? await self.session.data(for: URLRequest(url: url, timeoutInterval: 4)),
-                              (response as? HTTPURLResponse)?.statusCode == 200,
-                              let json = try? JSONDecoder().decode([String:String].self, from: data),
-                              json["version"]?.hasPrefix("dc") == true, self.generation == token else { return }
-                        self.stop()
-                        done(address)
-                    }
-                }
+                for address in addresses { self.probe(address, token: token, done: done) }
             }
         }
         scan.start(queue: .main)
