@@ -313,9 +313,10 @@ private struct CricketGameView: View {
                 }
             }
         }
-        .alert("Pobednik: \(store.winner.map { store.names[$0] } ?? "")", isPresented: Binding(get: { store.winner != nil }, set: { _ in })) {
-            Button("Nova igra", action: reset)
-        }
+        .modeResult("Cricket", names: store.names, scores: store.scores,
+                    winner: store.winner,
+                    presented: Binding(get: { store.winner != nil }, set: { _ in }),
+                    reset: reset)
         .onAppear { IdleTimerManager.shared.setGameActive(true) }
         .onDisappear { IdleTimerManager.shared.setGameActive(false) }
         .modeStats(ModeSnapshot(.cricket, store.tracker.players, scores: store.scores))
@@ -410,7 +411,14 @@ private struct AroundClockView: View {
                     Spacer()
                 }.padding()
             }
-        }.alert("Krug završen sa \(darts) strelica!", isPresented: $finished) { Button("Ponovo") { round = PracticeRound(player: player) } }
+        }
+        .gameResult(Text("Krug završen sa \(darts) strelica!"), isPresented: $finished) {
+            GameResultPanel(category: Text("Around the Clock"), status: "Trening završen", headline: Text(player.name),
+                            metric: "Strelice", value: String(darts), primary: "Ponovo",
+                            proceed: restartRound)
+        } actions: {
+            Button("Ponovo", action: restartRound)
+        }
         .modeStats(ModeSnapshot(.around, [round.player], scores: [target]))
         .hubFrame(HubFrame(mode: "Around", names: [player.name], scores: [target], winner: finished ? 0 : nil,
             target: target, darts: darts, value: round.player.hits))
@@ -419,6 +427,11 @@ private struct AroundClockView: View {
     @ViewBuilder private var aroundButtons: some View {
         Button("Miss") { record(false) }
         Button("Pogodak") { record(true) }
+    }
+
+    private func restartRound() {
+        round = PracticeRound(player: player)
+        finished = false
     }
 
     private func record(_ hit: Bool) {
@@ -741,7 +754,10 @@ private struct HighscoreGame: View {
                 }
             }
         }
-        .alert("Pobednik: \(winner(store.names, store.scores))", isPresented: $store.finished) { Button("Nova igra", action: reset) }
+        .modeResult("Highscore", names: store.names, scores: store.scores,
+                    winner: store.scores.indices.max { store.scores[$0] < store.scores[$1] },
+                    presented: $store.finished,
+                    reset: reset)
         .modeStats(ModeSnapshot(.highscore, store.tracker.players, scores: store.scores))
         .hubFrame(HubFrame(mode: "Highscore", names: store.names, scores: store.scores, active: store.active,
             winner: store.finished ? store.scores.indices.max(by: { store.scores[$0] < store.scores[$1] }) : nil,
@@ -828,7 +844,10 @@ private struct ShanghaiGame: View {
                 }
             }
         }
-        .alert("Pobednik: \(store.winnerIndex.map { store.names[$0] } ?? "")", isPresented: Binding(get: { store.winnerIndex != nil }, set: { _ in })) { Button("Nova igra", action: reset) }
+        .modeResult("Shanghai", names: store.names, scores: store.scores,
+                    winner: store.winnerIndex,
+                    presented: Binding(get: { store.winnerIndex != nil }, set: { _ in }),
+                    reset: reset)
         .modeStats(ModeSnapshot(.shanghai, store.tracker.players, scores: store.scores))
         .hubFrame(HubFrame(mode: "Shanghai", names: store.names, scores: store.scores, active: store.active,
             winner: store.winnerIndex, target: store.target, darts: store.darts, marks: [store.hits.sorted()], performance: store.tracker.players.map { TVPerformance($0) }))
@@ -932,7 +951,10 @@ private struct KillerGame: View {
                 }
             }
         }
-        .alert("Pobednik: \(store.winnerIndex.map { store.names[$0] } ?? "")", isPresented: Binding(get: { store.winnerIndex != nil }, set: { _ in })) { Button("Nova igra", action: reset) }
+        .modeResult("Killer", names: store.names, scores: store.lives,
+                    winner: store.winnerIndex,
+                    presented: Binding(get: { store.winnerIndex != nil }, set: { _ in }),
+                    metric: "Životi", reset: reset)
         .modeStats(ModeSnapshot(.killer, store.tracker.players, scores: store.lives))
         .hubFrame(HubFrame(mode: "Killer", names: store.names, scores: store.lives, active: store.active,
             winner: store.winnerIndex, darts: store.darts, marks: zip(store.numbers, store.marks).map { [$0.0, $0.1] }, performance: store.tracker.players.map { TVPerformance($0) }))
@@ -945,9 +967,4 @@ private func scoreCards(names: [String], scores: [Int], active: Int) -> some Vie
         HStack { Text(names[index]).fontWeight(index == active ? .bold : .regular); Spacer(); Text("\(scores[index])").font(.title2.bold()).monospacedDigit() }
             .padding().background(index == active ? DartPalette.red.opacity(0.13) : .gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
     }
-}
-
-private func winner(_ names: [String], _ scores: [Int]) -> String {
-    guard let index = scores.indices.max(by: { scores[$0] < scores[$1] }) else { return "—" }
-    return names[index]
 }

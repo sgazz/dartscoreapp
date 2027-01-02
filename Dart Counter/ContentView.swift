@@ -1292,21 +1292,28 @@ struct GameView: View {
             }
             Button("Otkaži", role: .cancel) {}
         }
-        .alert(resultTitle, isPresented: winnerPresented) {
-            if !store.isMatchOver {
-                Button("Sledeći leg") { store.nextLeg() }
+        .gameResult(Text(resultTitle), isPresented: winnerPresented, message: Text(matchSummary)) {
+            GameResultPanel(category: Text("X01"), headline: Text(resultTitle),
+                            players: store.players, winner: store.winnerIndex,
+                            primary: store.isMatchOver ? "Revanš" : "Sledeći leg",
+                            proceed: continueGame, close: close, isFinal: store.isMatchOver)
+        } actions: {
+            if store.isMatchOver {
+                Button("Revanš", action: continueGame)
             } else {
-                Button("Revanš") { store.rematch() }
+                Button("Sledeći leg", action: continueGame)
             }
-            Button("Nova partija") { close() }
-        } message: {
-            Text(matchSummary)
+            Button("Nova partija", action: close)
         }
         .onAppear {
             IdleTimerManager.shared.settingsChanged(enabled: UsabilitySettingsStore.shared.preferences.keepScreenAwake)
             IdleTimerManager.shared.setGameActive(true)
         }
         .onDisappear { IdleTimerManager.shared.setGameActive(false) }
+    }
+
+    private func continueGame() {
+        if store.isMatchOver { store.rematch() } else { store.nextLeg() }
     }
 
     private var winnerName: String {
