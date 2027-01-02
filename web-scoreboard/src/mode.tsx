@@ -30,18 +30,22 @@ export function Modes({
   statistics?: boolean;
 }) {
   const t = (a: string, c: string) => (sr ? c : a);
+  const locale = sr ? "sr-Latn-RS" : "en-US";
+  const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 });
+  const score = (n: number, digits: number) =>
+    n.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: false });
   const practice = ["Around", "Bob’s 27", "Checkout"].includes(b.mode);
   const podium = b.winner != null ? b.names[b.winner] : null;
   const detail = (i: number) => {
     const p = b.performance?.[i];
     if (!p) return null;
-    const accuracy = p.darts ? Math.round(100 * p.hits / p.darts) + "%" : "—";
+    const accuracy = p.darts ? percent.format(p.hits / p.darts) : "—";
     return <div className="mode-detail">
       {b.mode === "Highscore" ? <>
-        <div>AVG {p.count ? (b.scores[i] / p.count).toFixed(1) : "—"}</div>
+        <div>AVG {p.count ? score(b.scores[i] / p.count, 1) : "—"}</div>
         <div>{t("BEST", "NAJBOLJA")} {p.count ? p.best : "—"}</div>
       </> : <>
-        {b.mode === "Cricket" && <div>MPR {p.darts ? (3 * p.marks / p.darts).toFixed(2) : "—"}</div>}
+        {b.mode === "Cricket" && <div>MPR {p.darts ? score(3 * p.marks / p.darts, 2) : "—"}</div>}
         {b.mode === "Killer" && <div>{t("OUT", "ELIM.")} {p.eliminations}</div>}
         <div>{p.hits}/{p.darts} · {accuracy}</div>
       </>}
@@ -54,7 +58,7 @@ export function Modes({
       : b.mode === "Shanghai"
         ? t("TARGET", "CILJ") + " " + b.target + " · " + b.darts + "/3"
         : b.mode === "Cup"
-          ? t("BRACKET", "KOSTUR")
+          ? t("BRACKET", "ŽREB")
           : practice
             ? b.names[0]
             : t("DART", "STRELICA") + " " + Math.min(b.darts + 1, 3) + "/3";
@@ -65,7 +69,7 @@ export function Modes({
           ◎ DARTSCORE <b>ULTIMA</b>
         </b>
         {clock && <Clock />}
-        <b>{b.mode}</b>
+        <b>{b.mode === "Cup" ? t("Cup", "Kup") : b.mode === "Around" ? t("Around the Clock", "Oko sata") : b.mode}</b>
         <b className={online ? "green" : "red"}>
           {online ? t("LIVE", "UŽIVO") : t("OFFLINE", "BEZ VEZE")}
         </b>
@@ -82,9 +86,9 @@ export function Modes({
                   " / " +
                   b.total +
                   (b.total
-                    ? " · " + Math.round((100 * b.value) / b.total) + "%"
+                    ? " · " + percent.format(b.value / b.total)
                     : "")
-                : t("HITS", "POGOCI") + " " + b.value + " / " + b.darts + (show && b.darts ? " · " + Math.round(100 * b.value / b.darts) + "%" : "")}
+                : t("HITS", "POGOCI") + " " + b.value + " / " + b.darts + (show && b.darts ? " · " + percent.format(b.value / b.darts) : "")}
             </p>
           </div>
           {route.length > 0 && <Board route={route} />}
@@ -143,7 +147,7 @@ export function Modes({
                 <div>
                   #{b.marks[i]?.[0]} ·{" "}
                   {b.scores[i] === 0
-                    ? "OUT"
+                    ? t("OUT", "ISPADA")
                     : b.marks[i]?.[1] === 3
                       ? "KILLER"
                       : b.marks[i]?.[1] + "/3"}

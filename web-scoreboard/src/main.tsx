@@ -116,6 +116,9 @@ function Score({
   const detail = mode === "statistics" || over;
   const route = s.checkout || [];
   const board = route.length > 0 && mode === "checkout" && pref.board !== false;
+  const locale = sr ? "sr-Latn-RS" : "en-US";
+  const average = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 0 });
   const heat = s.players[s.active]?.heat;
   const showHeat =
     !board &&
@@ -205,9 +208,9 @@ function Score({
               </b>
               {!minimal && (
                 <>
-                  <b>AVG {p.average?.toFixed(1) ?? "—"}</b>
-                  {p.f9 != null && <b>F9 {p.f9.toFixed(1)}</b>}
-                  {p.co != null && <b>CO {p.co.toFixed(0)}%</b>}
+                  <b>AVG {p.average == null ? "—" : average.format(p.average)}</b>
+                  {p.f9 != null && <b>F9 {average.format(p.f9)}</b>}
+                  {p.co != null && <b>CO {percent.format(p.co / 100)}</b>}
                 </>
               )}
             </div>
@@ -245,7 +248,7 @@ function Score({
                       s.darts[i] ? "hit" : s.darts.length === i ? "next" : ""
                     }
                   >
-                    {s.darts[i] || "—"}
+                    {s.darts[i] === "MISS" ? t("MISS", "PROMAŠAJ") : s.darts[i] || "—"}
                   </strong>
                 ))}
               </div>
@@ -276,7 +279,7 @@ function Score({
                 <small>
                   {peakHit
                     ? labelFor(peakHit[0]) + " × " + peakHit[1]
-                    : "MISS × " + heat["1"]}
+                    : t("MISS", "PROMAŠAJ") + " × " + heat["1"]}
                 </small>
               </div>
             )}
@@ -357,21 +360,24 @@ function Display() {
       socket?.close();
     };
   }, []);
+  const sr = data.settings?.language === "sr" ||
+    (!data.settings?.language && navigator.language.toLowerCase().startsWith("sr"));
   const url = location.origin + "/darts/?controller#" + data.code;
   return (
     <div
+      lang={sr ? "sr-Latn" : "en"}
       onDoubleClick={() =>
         document.documentElement.requestFullscreen?.().catch(() => {})
       }
     >
       <ScreenTools
         paired={!!data.state}
-        sr={data.settings?.language === "sr"}
+        sr={sr}
       />
       {data.state?.status === "waiting" ? (
         <main className="pair">
           <Logo />
-          Waiting for match · Čekanje partije
+          {sr ? "Čekanje partije" : "Waiting for match"}
         </main>
       ) : data.state ? (
         <Score s={data.state} pref={data.settings} online={online} />
@@ -394,7 +400,7 @@ function Display() {
               <h1>
                 {data.code.slice(0, 3)} {data.code.slice(3)}
               </h1>
-              <div>Connect to TV · Poveži TV</div>
+              <div>{sr ? "Poveži TV" : "Connect to TV"}</div>
               <span>{location.host}/darts/?controller</span>
             </>
           )}
@@ -406,7 +412,7 @@ function Display() {
           rev={data.state.revision}
           enabled={data.settings?.sound === true}
           online={online}
-          sr={data.settings?.language === "sr"}
+          sr={sr}
           signal={
             ["leg", "set", "completed"].includes(data.state.status) ||
             ["leg.completed", "set.completed"].includes(data.state.event)
@@ -421,7 +427,7 @@ function Display() {
       )}
       {!online && (
         <aside>
-          Reconnecting · Povezivanje…{" "}
+          {sr ? "Ponovno povezivanje…" : "Reconnecting…"}{" "}
           {last ? new Date(last).toLocaleTimeString() : ""}
         </aside>
       )}
